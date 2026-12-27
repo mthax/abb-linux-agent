@@ -172,4 +172,4 @@ verify_build.sh             vom Upstream, prüft noch ältere Versionen
 
 ## Lizenz
 
-Die Quellen des Kernelmoduls stehen unter der GPL v2. Die Änderungen in diesem Repository stehen unter derselben Lizenz. Der Synology-Installer und die Programme des Agenten sind proprietär und nicht Teil dieses Repositorys.
+Die Quellen des Kernelmoduls stehen unter der GPL v2 (`GPL-2.0-only`). Die Änderungen in diesem Repository stehen unter derselben Lizenz. Der Lizenztext steht in [LICENSE](LICENSE). Der Synology-Installer und die Programme des Agenten sind proprietär und nicht Teil dieses Repositorys.

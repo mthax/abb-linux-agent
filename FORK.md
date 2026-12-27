@@ -14,13 +14,13 @@ Eigenständig gepflegte Fassung. Überblick, Bauen und Installieren stehen in de
 
 ## Lizenz
 
-- Die Quellen des Kernelmoduls stehen unter der GPL v2 (Kennzeichnung `SPDX-License-Identifier: GPL-2.0-only` in den Dateien, Aussage in der Upstream-README). Eine eigene `LICENSE`-Datei hat der Upstream nicht.
+- Die Quellen des Kernelmoduls stehen unter der GPL v2 (Kennzeichnung `SPDX-License-Identifier: GPL-2.0-only` in den Dateien, Aussage in der Upstream-README). Der Upstream stellt seine Änderungen laut README unter dieselbe Lizenz, hat aber keine `LICENSE`-Datei. Dieser Fork führt den unveränderten Lizenztext seit 27.12.2026 als `LICENSE` (Quelle: <https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt>).
 - Der Synology-Installer und die darin enthaltenen Programme des Agenten sind proprietär. Sie gehören nicht in dieses Repository. Ein gebautes `install.run` enthält sie und wird nicht öffentlich weitergegeben.
 
 ## Branches und Remotes
 
 - `main`: eigener Stand. Upstream-Änderungen kommen per Merge hinein.
-- Öffentlicher Spiegel: <https://github.com/mthax/abb-linux-agent> (vorgesehen seit 27.12.2026). Er wird nur vom GitLab-Projekt per Push-Mirror beschrieben; dort nichts direkt ändern. Der Workflow unter `.github/` gehört dem Upstream, passt nicht zu diesem Stand und läuft im Spiegel nicht von selbst (er reagiert nur auf Branches, die es hier nicht gibt).
+- Öffentlicher Spiegel: <https://github.com/mthax/abb-linux-agent> (seit 27.12.2026). Er wird nur vom GitLab-Projekt per Push-Mirror beschrieben; dort nichts direkt ändern. Der Workflow unter `.github/` gehört dem Upstream, passt nicht zu diesem Stand und läuft im Spiegel nicht von selbst (er reagiert nur auf Branches, die es hier nicht gibt).
 - `upstream`: GitHub, nur lesend. Die Push-URL ist absichtlich ungültig. In einem frischen Klon einrichten:
 
 ```bash

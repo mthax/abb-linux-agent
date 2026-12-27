@@ -37,7 +37,7 @@ Nur Vorschläge, noch nicht beauftragt.
 ### Verbessern
 
 - [ ] AB10 `modinfo` zeigt 0.12.10 statt 0.12.12 (`elastio-snap.h`). Stand 27.12.2026: Version überall 0.12.1201, am gebauten Modul noch zu prüfen.
-- [ ] AB11 `LICENSE`-Datei mit dem GPL-v2-Text fehlt.
+- [x] AB11 `LICENSE`-Datei mit dem GPL-v2-Text ergänzt (27.12.2026).
 - [ ] AB12 `main.c`: nachgebaute interne Kernelstrukturen und Aufrufe über Symboladressen bei jedem neuen Kernel prüfen.
 - [ ] AB19 Basis auf Synology 3.2.4-5568 heben. Stand 27.12.2026: Kernel-Korrekturen auf den neuen Journal-Treiber übertragen; offen sind Kompiliertest, Build unter Linux und Test von Snapshot, Aushängen und Sicherung auf einem Testhost.
 - [ ] AB21 `build.sh` ersetzt ganze Dateien statt Patches anzuwenden; Änderungen als Patch-Dateien gegen ein per Prüfsumme festgelegtes Original führen.

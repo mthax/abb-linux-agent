@@ -1,6 +1,6 @@
 # Repository instructions
 
-- Dieses Repository ist der eigene Fork von `Peppershade/abb-linux-agent`: gepatchtes Kernelmodul `synosnap` und Build-Skript, das den originalen Synology-Installer von „Active Backup for Business Agent“ für neuere Linux-Kernel umpackt (Upstream-Beschreibung in `README.md`, Fork in `FORK.md`).
+- Dieses Repository ist der eigene Fork von `Peppershade/abb-linux-agent`: gepatchtes Kernelmodul `synosnap` und Build-Skript, das den originalen Synology-Installer von „Active Backup for Business Agent“ für neuere Linux-Kernel umpackt (Überblick in `README.md`, Herkunft und Pflege in `FORK.md`).
 - Zusätzlich gelten die zentralen Homelab-Anweisungen in [AGENTS.md](../../AGENTS.md); der Link setzt den lokalen Checkout unter `ansible/repos/` voraus.
 - Hintergrund: [Bestand](../../doc/bestand/abb-linux-agent.md), [Befunde](../../doc/befunde/abb-linux-agent.md) und [Aufgaben und Ideen](../../doc/aufgaben/abb-linux-agent-ideen.md); Kurzaufgaben in `TODO.md`. Die Links setzen den lokalen Checkout voraus.
 
@@ -10,7 +10,7 @@
 - Neuen Upstream-Stand per Merge übernehmen, nicht per Rebase: Die veröffentlichte Historie bleibt unverändert. Ablauf in `FORK.md`. Vor dem Merge den Diff lesen, weil das Ergebnis als root installiert wird und Code im Kernel ausführt.
 - Upstream-Dateien nur ändern, wo es fachlich nötig ist, und nicht umformatieren, damit Merges konfliktarm bleiben. Eigene Dokumentation gehört in eigene Dateien (`README.md`, `FORK.md`, `TODO.md`, `changelog.md`). Die `README.md` ist seit 27.12.2026 eine eigene Fassung (Auftrag Manuel) und bleibt bei Upstream-Merges erhalten; sie bei jeder Änderung an Basis, Versionen, Kernel-Liste oder Ablauf nachziehen.
 - Jede Abweichung an Upstream-Dateien in `FORK.md` unter „Eigene Abweichungen“ eintragen.
-- Das Repository ist für die öffentliche Spiegelung nach GitHub (`mthax/abb-linux-agent`) vorgesehen: keine Hostnamen, IP-Adressen, Zugangsdaten oder sonstigen Homelab-Details in Dateien und Commit-Messages. Verweise auf die zentrale Doku bleiben relative Links, die nur im lokalen Checkout funktionieren.
+- Das Repository wird seit 27.12.2026 öffentlich nach GitHub gespiegelt (`mthax/abb-linux-agent`): keine Hostnamen, IP-Adressen, Zugangsdaten oder sonstigen Homelab-Details in Dateien und Commit-Messages. Verweise auf die zentrale Doku bleiben relative Links, die nur im lokalen Checkout funktionieren.
 - Gebaute Installer (`install.run`), Synology-Originale und daraus entpackte Dateien (`*.deb`) nie einchecken und nie öffentlich ablegen; sie enthalten proprietäre Programme von Synology.
 
 # Kernelmodul
