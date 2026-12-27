@@ -40,9 +40,38 @@ Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork änd
 | Basis | Synology Active Backup for Business Agent 3.2.4-5568 vom 21.12.2026 |
 | Agent | 3.2.4-5568, Programme unverändert von Synology |
 | Kernelmodul | `synosnap` 0.12.1201: Synologys 0.12.12 mit den Änderungen dieses Forks |
-| Getestet | Kompiliertest in GitLab und öffentlich in GitHub Actions. Installer vollständig gebaut und sein Inhalt gegen Synologys Original verglichen. Auf Proxmox Backup Server 4 mit Kernel `7.3.9-1-pve` installiert: Header, DKMS-Bau und Laden des Moduls ohne Fehler, erste Vollsicherung des Systemvolumes (ext4 auf LVM) abgeschlossen. Noch kein Test von inkrementeller Sicherung, Wiederherstellung und Neustart |
+| Getestet | siehe [Getestet](#getestet) |
 
-**Vor dem produktiven Einsatz selbst testen:** zuerst auf einem Rechner installieren, der sich zurücksetzen lässt (Snapshot oder Sicherung), dort sichern und eine Wiederherstellung prüfen. Was noch nicht getestet ist, steht in den Notizen zum [Release](https://github.com/mthax/abb-linux-agent/releases).
+**Vor dem produktiven Einsatz selbst testen:** zuerst auf einem Rechner installieren, der sich zurücksetzen lässt (Snapshot oder Sicherung), dort sichern und eine Wiederherstellung prüfen. Was getestet ist und was nicht, steht unter [Getestet](#getestet).
+
+## Getestet
+
+Stand 27.12.2026, alles mit Release 1.0 (Agent 3.2.4-5568, `synosnap` 0.12.1201).
+
+| Was | Wo | Ergebnis |
+|---|---|---|
+| Kompiliertest per DKMS | `7.3.9-1-pve`, `7.3.11-1-pve`, `7.0.14-36-pve`, `7.0.0-56-generic` | Modul baut, `vermagic` passt zum Zielkernel |
+| Installer bauen (`build.sh`) | Debian 13 | Der gebaute Installer weicht nur an den vorgesehenen Stellen von Synologys Original ab; Programme, Rechte und Besitzer des Agentenpakets sind gleich |
+| Neuinstallation | Proxmox Backup Server 4, Kernel `7.3.9-1-pve` | Installer holt `proxmox-headers-<Kernel>`, das Metapaket der Kernelserie und `dkms`; keine Debian-Header |
+| DKMS-Bau und Laden des Moduls | Proxmox Backup Server 4, Kernel `7.3.9-1-pve` | ohne Fehler im Kernel-Log |
+| Aktualisierung von Agent 3.2.0-5055 mit `synosnap` 0.12.12 des Upstreams | Ubuntu 26.04, Kernel `7.0.0-56-generic` | altes Modul entladen und entfernt, neues gebaut und geladen, Agent bleibt an der NAS angemeldet |
+| Aktualisierung bei zwei installierten Kerneln | Ubuntu 26.04, laufend `7.0.0-48-generic`, dazu `7.0.0-56-generic` | Modul für beide Kernel gebaut, Initramfs beider Kernel erneuert |
+| Anmeldung an der NAS (`abb-cli -c`) | NAS mit Active Backup for Business 3.2.3 | angenommen, obwohl der Agent neuer ist |
+| Vollsicherung des Systemvolumes | Proxmox Backup Server 4, ext4 auf LVM, rund 16 GB | abgeschlossen in rund drei Minuten, ohne Fehler im Kernel-Log; Swap und eine Platte mit ZFS wurden wie erwartet ausgelassen |
+
+Noch nicht getestet:
+
+- inkrementelle Folgesicherung
+- Wiederherstellung, weder einzelner Dateien noch des ganzen Rechners
+- Sicherung unter Ubuntu mit diesem Stand
+- Neustart mit dem Modul im Initramfs
+- Kernel-Update mit Neubau durch DKMS
+- Installation auf Proxmox VE
+- XFS, ext2 und ext3
+- Secure Boot
+- Deinstallation
+
+Bekannte Auffälligkeit: Nach der Sicherung fordert der Agent den Wechsel in den inkrementellen Modus zweimal an. Den zweiten Aufruf lehnt das Modul ab, wie Synologys Original. Im Kernel-Log steht dann `device specified is not in active snapshot mode: -22`, im Protokoll des Agenten `Failed to transition`. Die Sicherung wird trotzdem als abgeschlossen gemeldet.
 
 ## Kernel
 

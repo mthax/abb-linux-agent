@@ -1,5 +1,6 @@
 # 2026-12-27
 
+- `README.md`: neuer Abschnitt „Getestet“ mit Tabelle aller bisherigen Tests und der Liste des noch nicht Getesteten (Auftrag Manuel). Neu darin: Aktualisierung zweier Ubuntu-26.04-Rechner von Agent 3.2.0-5055 mit dem Upstream-Modul auf Release 1.0 (Kernel 7.0.0-56-generic und 7.0.0-48-generic), ohne Fehler.
 - Release 1.0 veröffentlicht (Auftrag Manuel): bei GitHub von Vorabversion auf reguläres, aktuelles Release umgestellt, Notizen auf den getesteten Stand gebracht (Installation und erste Vollsicherung auf Proxmox Backup Server 4; inkrementelle Sicherung, Wiederherstellung und Neustart noch ungetestet). `README.md` und `FORK.md` angepasst.
 - Erste Vollsicherung auf Proxmox Backup Server 4 (Kernel 7.3.9-1-pve, 27.12.2026) abgeschlossen: Snapshot und COW-Datei ohne Kernel-Fehler. Der Agent ruft den Übergang in den inkrementellen Modus zweimal auf; der zweite Aufruf endet wie in Synologys Original mit `-EINVAL` und einer Fehlerzeile im Protokoll (in `TODO.md` als AB26).
 - Erste Installation auf Proxmox Backup Server 4 (Kernel 7.3.9-1-pve, 27.12.2026): Der Installer holt die Proxmox-Header und `dkms`, DKMS baut `synosnap` 0.12.1201, das Modul lädt ohne Fehler, der Agentendienst läuft. Sicherung und Wiederherstellung noch nicht getestet. `README.md` und `TODO.md` nachgezogen.
