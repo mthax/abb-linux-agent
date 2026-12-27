@@ -54,4 +54,32 @@ Die Version steht an mehreren Stellen und wird beim Bauen nicht aus einer Quelle
 
 - Verwaltungsdateien: `AGENTS.md`, `CLAUDE.md`, `FORK.md`, `TODO.md`, `changelog.md`
 - `.gitignore`: drei Muster für Entwicklungsumgebung, Synology Drive und macOS ergänzt
-- Am Code, an den Build-Skripten und am CI-Workflow: keine
+- `build-tools/build.sh`: ersetzt beim Packen in Synologys `install.sh` die Zeile `packages=(linux-headers-$(uname -r) dkms make)` durch das Einbinden von `kernel_packages.sh`. Steht sie im Original nicht genau einmal, bricht der Build ab.
+- `build-tools/patches/kernel_packages.sh` (neu): Paketliste des Installers, mit eigenem Zweig für Proxmox
+- `.gitlab-ci.yml` (neu): Kompiliertest des Moduls gegen die eingesetzten Kernel
+- Am Kernelmodul (`build-tools/patches/synosnap/`) und am GitHub-Workflow: keine. Der Workflow ist in GitLab wirkungslos.
+
+## Proxmox
+
+Stand 27.12.2026: umgesetzt, aber weder vollständig gebaut noch auf einem Host getestet. Synologys Installer scheitert auf Proxmox, weil es `linux-headers-<Kernel>` dort nicht gibt.
+
+Auf Kerneln mit der Endung `-pve` installiert der Installer vor `dkms` und `make`:
+
+- `proxmox-headers-<Kernel>` für den laufenden Kernel, damit DKMS das Modul bauen kann.
+- `proxmox-headers-<Serie>` (z. B. `proxmox-headers-7.3`), damit bei Kernel-Updates dieser Serie die neuen Header mitkommen. Das Paket geht bei jedem Lauf an `apt`; ist es schon aktuell, passiert nichts.
+
+Grenzen und Betrieb:
+
+- **Kernel:** Der Upstream hat das Modul nur bis Kernel 7.0 getestet. Ob es gegen 7.3 baut, zeigt der Kompiliertest; ob Snapshots und Backups dort funktionieren, zeigt er nicht.
+- **Gebaut wird nicht für alle Kernel:** Bei der Installation entsteht das Modul nur für den laufenden und den neuesten installierten Kernel, für den neuesten nur mit vorhandenen Headern. Für einen älteren Rückfall-Kernel die Header installieren und `dkms autoinstall -k <Kernel>` ausführen.
+- **Kernel-Updates:** Baut das Modul gegen einen neuen Kernel nicht, schlägt auch die Konfiguration des Kernelpakets fehl, und `apt` endet mit Fehler (aus den Paketskripten hergeleitet: Der Kernel ruft DKMS mit `run-parts --exit-on-error` auf). Vor einem Kernel-Update deshalb den Kompiliertest um diesen Kernel ergänzen und danach `dkms status` prüfen.
+- **Wechsel der Kernelserie** (z. B. 7.3 auf 7.4): Das Metapaket der alten Serie bringt die neuen Header nicht mit, DKMS überspringt den neuen Kernel dann ohne Fehler. Vor dem Neustart `proxmox-headers-<neue Serie>` installieren und `dkms autoinstall -k <neuer Kernel>` ausführen.
+- **Secure Boot:** Das Modul lädt nur mit eigener Signatur. Ist Secure Boot aktiv und `mokutil` vorhanden, erzeugt das Synology-Paket einen Schlüssel unter `/opt/synosnap/` und signiert damit. Den Schlüssel trägt man danach einmal von Hand ein (`mokutil --import /opt/synosnap/MOK.der`, Neustart, Bestätigung an der Konsole). Auf Proxmox nicht getestet.
+- **ZFS:** Der Agent sichert ZFS-Pools vermutlich nicht mit (Annahme, nicht geprüft). Für Daten auf ZFS einen anderen Weg vorsehen.
+- **Alte Proxmox-Versionen**, deren Header nur `pve-headers-<Kernel>` heißen (Proxmox VE 7), werden nicht unterstützt.
+
+## Kompiliertest
+
+- `.gitlab-ci.yml` baut das Modul für jeden Kernel aus den Listen `KERNEL`: bei Änderungen an `build-tools/patches/synosnap/` oder der CI-Datei selbst, dazu jederzeit von Hand oder per Zeitplan.
+- Bestanden ist der Test, wenn `synosnap.ko` entsteht und `modinfo` als `vermagic` den Zielkernel nennt. Das Bau-Log hängt als Artefakt am Job.
+- Die Images sind mit Digest gebunden und werden von Hand angehoben.
