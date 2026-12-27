@@ -1,5 +1,5 @@
 #!/bin/bash
-# build.sh - Rebuild Synology Active Backup for Business Agent with kernel 6.15-7.0 patches
+# build.sh - Rebuild Synology Active Backup for Business Agent with kernel 6.15-7.3 patches
 #
 # Usage:
 #   ./build.sh /path/to/original-install.run              # from original .run file
@@ -14,9 +14,12 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PATCHES_DIR="$SCRIPT_DIR/patches"
-AGENT_VERSION="3.2.0-5055"
-AGENT_BUILD_TAG="5055"
-SYNOSNAP_VERSION="0.12.12"
+AGENT_VERSION="3.2.4-5568"
+SYNOSNAP_VERSION="0.12.1201"
+# Originale, auf denen die Patches beruhen. Andere Fassungen lehnt das Skript ab.
+ORIG_SYNOSNAP_VERSION="0.12.12"
+ORIG_AGENT_SHA256="4c77380a1ba955e2bf456e71d8ceff521b24c31b19768109978d502e3456f332"
+ORIG_SYNOSNAP_SHA256="e26ee642caaf33c164595537aabae1c10b5b46d3ef6ef23c3c7b81d7851dfbf9"
 OUTPUT_DIR="${OUTPUT_DIR:-$(pwd)}"
 TEMP_DIR="${TEMP_DIR:-/tmp}"
 
@@ -36,7 +39,7 @@ if [ $# -lt 1 ]; then
     echo ""
     echo "Examples:"
     echo "  $0 ./install.run"
-    echo "  $0 ./Synology\\ Active\\ Backup\\ for\\ Business\\ Agent-3.2.0-5053-x64-deb/extracted"
+    echo "  $0 ./Synology\\ Active\\ Backup\\ for\\ Business\\ Agent-3.2.4-5568-x64-deb/extracted"
     exit 1
 fi
 
@@ -93,15 +96,18 @@ ORIG_SYNOSNAP_DEB=$(find "$EXTRACTED" -maxdepth 1 -name "synosnap-*.deb" | head 
 [ -z "$ORIG_AGENT_DEB" ] && fail "Original agent DEB not found in $EXTRACTED"
 [ -z "$ORIG_SYNOSNAP_DEB" ] && fail "Original synosnap DEB not found in $EXTRACTED"
 
-# Verify it's the expected source version
-ORIG_AGENT_VER=$(basename "$ORIG_AGENT_DEB" | grep -oP '\d+\.\d+\.\d+-\d+')
-info "Source agent version: ${ORIG_AGENT_VER}"
-
 info "Original agent DEB: $(basename "$ORIG_AGENT_DEB")"
 info "Original synosnap DEB: $(basename "$ORIG_SYNOSNAP_DEB")"
 
+# Verify it's the expected source version
+echo "$ORIG_AGENT_SHA256  $ORIG_AGENT_DEB" | sha256sum -c --quiet - \
+    || fail "Agent DEB ist nicht das Original ${AGENT_VERSION} von Synology (SHA-256 weicht ab)"
+echo "$ORIG_SYNOSNAP_SHA256  $ORIG_SYNOSNAP_DEB" | sha256sum -c --quiet - \
+    || fail "synosnap DEB ist nicht das Original ${ORIG_SYNOSNAP_VERSION} von Synology (SHA-256 weicht ab)"
+ok "Originale geprüft: Agent ${AGENT_VERSION}, synosnap ${ORIG_SYNOSNAP_VERSION}"
+
 # --- Step 2: Repackage synosnap DEB with patched sources ---
-info "Repacking synosnap DEB with kernel 6.15-7.0 patches..."
+info "Repacking synosnap DEB with kernel 6.15-7.3 patches..."
 
 SNAP_WORK="$WORKDIR/synosnap_repack"
 mkdir -p "$SNAP_WORK"
@@ -152,8 +158,10 @@ PATCHED_SYNOSNAP_DEB="$WORKDIR/synosnap-${SYNOSNAP_VERSION}.deb"
 dpkg-deb --root-owner-group -b "$SNAP_WORK/repack" "$PATCHED_SYNOSNAP_DEB"
 ok "Built patched synosnap DEB"
 
-# --- Step 3: Repackage agent DEB with updated version ---
-info "Repacking agent DEB with version ${AGENT_VERSION}..."
+# --- Step 3: Repackage agent DEB, only the driver version in DRIVER_INFO changes ---
+# Ist das Modul nicht geladen, ruft der Agent "dkms install synosnap/<version aus DRIVER_INFO>" auf und gibt auf, wenn das
+# scheitert. Die Datei muss deshalb die Version des gepatchten Moduls nennen. Programme und Paketversion bleiben unverändert.
+info "Repacking agent DEB with driver version ${SYNOSNAP_VERSION}..."
 
 AGENT_WORK="$WORKDIR/agent_repack"
 mkdir -p "$AGENT_WORK"
@@ -161,28 +169,9 @@ mkdir -p "$AGENT_WORK"
 dpkg-deb -R "$ORIG_AGENT_DEB" "$AGENT_WORK/repack"
 chmod 0755 "$AGENT_WORK/repack/DEBIAN"
 
-# Update version in control file
-sed -i "s/^Version: .*/Version: ${AGENT_VERSION}/" "$AGENT_WORK/repack/DEBIAN/control"
-
-# Update DRIVER_INFO version tag
 DRIVER_INFO="$AGENT_WORK/repack/opt/Synology/ActiveBackupforBusiness/data/DRIVER_INFO"
-if [ -f "$DRIVER_INFO" ]; then
-    sed -i "s/\"version\": \"${SYNOSNAP_VERSION}\"/\"version\": \"${SYNOSNAP_VERSION}-${AGENT_BUILD_TAG}\"/" "$DRIVER_INFO"
-fi
-
-# Binary-patch build number in abb-cli and service-ctrl (5053 → 5054)
-# The binaries store the build number as a null-terminated 4-byte string "5053\0".
-# We replace it with "5054" (same length) so `abb-cli -v` shows 3.2.0-5054.
-info "  Patching build number in binaries (5053 → 5055)..."
-for bin in \
-    "$AGENT_WORK/repack/bin/abb-cli" \
-    "$AGENT_WORK/repack/opt/Synology/ActiveBackupforBusiness/bin/service-ctrl" \
-    "$AGENT_WORK/repack/opt/Synology/ActiveBackupforBusiness/bin/synology-backupd"; do
-    if [ -f "$bin" ]; then
-        perl -pi -e 's/build\x005053\x00/build\x005055\x00/g' "$bin"
-        ok "  Patched $(basename "$bin")"
-    fi
-done
+sed -i "s/\"version\": \"${ORIG_SYNOSNAP_VERSION}\"/\"version\": \"${SYNOSNAP_VERSION}\"/" "$DRIVER_INFO"
+grep -qF "\"version\": \"${SYNOSNAP_VERSION}\"" "$DRIVER_INFO" || fail "DRIVER_INFO: Ersetzung der Treiberversion hat nicht gegriffen"
 
 # Build the patched agent DEB
 PATCHED_AGENT_DEB="$WORKDIR/Synology Active Backup for Business Agent-${AGENT_VERSION}.deb"
@@ -232,7 +221,7 @@ else
     cat > "$OUTPUT_FILE" << 'HEADER'
 #!/bin/bash
 # Synology Active Backup for Business Agent - Patched installer
-# Kernel 6.15-7.0 support (5055 build)
+# Kernel 6.15-7.3 patches (3.2.4-5568, synosnap 0.12.1201)
 echo "Synology Active Backup for Business Agent"
 echo "Extracting..."
 
