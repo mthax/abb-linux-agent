@@ -20,6 +20,7 @@ Eigenständig gepflegte Fassung. Überblick, Bauen und Installieren stehen in de
 ## Branches und Remotes
 
 - `main`: eigener Stand. Upstream-Änderungen kommen per Merge hinein.
+- Öffentlicher Spiegel: <https://github.com/mthax/abb-linux-agent> (vorgesehen seit 27.12.2026). Er wird nur vom GitLab-Projekt per Push-Mirror beschrieben; dort nichts direkt ändern. Der Workflow unter `.github/` gehört dem Upstream, passt nicht zu diesem Stand und läuft im Spiegel nicht von selbst (er reagiert nur auf Branches, die es hier nicht gibt).
 - `upstream`: GitHub, nur lesend. Die Push-URL ist absichtlich ungültig. In einem frischen Klon einrichten:
 
 ```bash

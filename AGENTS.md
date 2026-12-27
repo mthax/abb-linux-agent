@@ -10,6 +10,7 @@
 - Neuen Upstream-Stand per Merge übernehmen, nicht per Rebase: Die veröffentlichte Historie bleibt unverändert. Ablauf in `FORK.md`. Vor dem Merge den Diff lesen, weil das Ergebnis als root installiert wird und Code im Kernel ausführt.
 - Upstream-Dateien nur ändern, wo es fachlich nötig ist, und nicht umformatieren, damit Merges konfliktarm bleiben. Eigene Dokumentation gehört in eigene Dateien (`README.md`, `FORK.md`, `TODO.md`, `changelog.md`). Die `README.md` ist seit 27.12.2026 eine eigene Fassung (Auftrag Manuel) und bleibt bei Upstream-Merges erhalten; sie bei jeder Änderung an Basis, Versionen, Kernel-Liste oder Ablauf nachziehen.
 - Jede Abweichung an Upstream-Dateien in `FORK.md` unter „Eigene Abweichungen“ eintragen.
+- Das Repository ist für die öffentliche Spiegelung nach GitHub (`mthax/abb-linux-agent`) vorgesehen: keine Hostnamen, IP-Adressen, Zugangsdaten oder sonstigen Homelab-Details in Dateien und Commit-Messages. Verweise auf die zentrale Doku bleiben relative Links, die nur im lokalen Checkout funktionieren.
 - Gebaute Installer (`install.run`), Synology-Originale und daraus entpackte Dateien (`*.deb`) nie einchecken und nie öffentlich ablegen; sie enthalten proprietäre Programme von Synology.
 
 # Kernelmodul
