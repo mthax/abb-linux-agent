@@ -14,7 +14,7 @@ Dieser Fork von [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb
 | Wofür | Proxmox VE, Proxmox Backup Server sowie Debian und Ubuntu mit Kernel über 6.14 |
 | Gesicherte Dateisysteme | **ext2, ext3, ext4 und XFS**, auch auf LVM. **Nicht ZFS, nicht Btrfs** |
 | Auf Proxmox | Gesichert wird das System des Hosts. Gäste und Daten auf ZFS werden nicht gesichert |
-| Stand | Basis Synology 3.2.4-5568, Kernelmodul `synosnap` 0.12.1201. Bisher nur Kompiliertest, nicht für produktive Rechner freigegeben |
+| Stand | Release 1.0: Basis Synology 3.2.4-5568, Kernelmodul `synosnap` 0.12.1201. Auf Proxmox Backup Server 4 installiert und gesichert; Wiederherstellung noch nicht getestet |
 
 Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür baut er auf dem Rechner per DKMS das Kernelmodul `synosnap`. Das Repository enthält die geänderten Modulquellen und ein Build-Skript, das Synologys Original-Installer damit neu packt. Der Original-Installer selbst liegt nicht im Repository.
 
@@ -42,7 +42,7 @@ Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork änd
 | Kernelmodul | `synosnap` 0.12.1201: Synologys 0.12.12 mit den Änderungen dieses Forks |
 | Getestet | Kompiliertest in GitLab und öffentlich in GitHub Actions. Installer vollständig gebaut und sein Inhalt gegen Synologys Original verglichen. Auf Proxmox Backup Server 4 mit Kernel `7.3.9-1-pve` installiert: Header, DKMS-Bau und Laden des Moduls ohne Fehler, erste Vollsicherung des Systemvolumes (ext4 auf LVM) abgeschlossen. Noch kein Test von inkrementeller Sicherung, Wiederherstellung und Neustart |
 
-**Dieser Stand ist nicht für produktive Rechner freigegeben.** Zuerst auf einem Testrechner installieren, sichern und zurücksichern.
+**Vor dem produktiven Einsatz selbst testen:** zuerst auf einem Rechner installieren, der sich zurücksetzen lässt (Snapshot oder Sicherung), dort sichern und eine Wiederherstellung prüfen. Was noch nicht getestet ist, steht in den Notizen zum [Release](https://github.com/mthax/abb-linux-agent/releases).
 
 ## Kernel
 

@@ -20,7 +20,7 @@ Eigenständig gepflegte Fassung. Überblick, Bauen und Installieren stehen in de
 ## Branches und Remotes
 
 - `main`: eigener Stand. Upstream-Änderungen kommen per Merge hinein.
-- Releases: Tags der Form `v1.0` zählen die Stände dieses Forks (die Tags `v3.x` stammen vom Upstream). Den Tag in GitLab anlegen, der Spiegel überträgt ihn; erst danach das Release bei GitHub auf diesem Tag erstellen. Nie einen Tag direkt bei GitHub anlegen und nie ein `install.run` anhängen. Solange Sicherung und Wiederherstellung nicht getestet sind, als Vorabversion kennzeichnen. Erstes Release: `v1.0` am 27.12.2026 (Vorabversion).
+- Releases: Tags der Form `v1.0` zählen die Stände dieses Forks (die Tags `v3.x` stammen vom Upstream). Den Tag in GitLab anlegen, der Spiegel überträgt ihn; erst danach das Release bei GitHub auf diesem Tag erstellen. Nie einen Tag direkt bei GitHub anlegen und nie ein `install.run` anhängen. Die Notizen nennen, was getestet ist und was nicht. Erstes Release: `v1.0` am 27.12.2026, zunächst als Vorabversion, nach Installation und erster Vollsicherung auf einem Proxmox Backup Server noch am selben Tag als reguläres Release veröffentlicht (Entscheidung Manuel; inkrementelle Sicherung, Wiederherstellung und Neustart waren da noch ungetestet).
 - Öffentlicher Spiegel: <https://github.com/mthax/abb-linux-agent> (seit 27.12.2026). Er wird nur vom GitLab-Projekt per Push-Mirror beschrieben; dort nichts direkt ändern. Dort läuft der Kompiliertest als GitHub Action (`.github/workflows/kompiliertest.yml`); Wiki ist abgeschaltet, Dokumentation steht nur im Repository.
 - `upstream`: GitHub, nur lesend. Die Push-URL ist absichtlich ungültig. In einem frischen Klon einrichten:
 
