@@ -1,0 +1,28 @@
+# Repository instructions
+
+- Dieses Repository ist der eigene Fork von `Peppershade/abb-linux-agent`: gepatchtes Kernelmodul `synosnap` und Build-Skript, das den originalen Synology-Installer von „Active Backup for Business Agent“ für neuere Linux-Kernel umpackt (Upstream-Beschreibung in `README.md`, Fork in `FORK.md`).
+- Zusätzlich gelten die zentralen Homelab-Anweisungen in [AGENTS.md](../../AGENTS.md); der Link setzt den lokalen Checkout unter `ansible/repos/` voraus.
+- Hintergrund: [Bestand](../../doc/bestand/abb-linux-agent.md), [Befunde](../../doc/befunde/abb-linux-agent.md) und [Aufgaben und Ideen](../../doc/aufgaben/abb-linux-agent-ideen.md); Kurzaufgaben in `TODO.md`. Die Links setzen den lokalen Checkout voraus.
+
+# Fork und Upstream
+
+- Das Remote `upstream` (GitHub) wird nur gelesen; seine Push-URL steht auf `DISABLED` und bleibt so. Eigene Arbeit liegt auf `main`.
+- Neuen Upstream-Stand per Merge übernehmen, nicht per Rebase: Die veröffentlichte Historie bleibt unverändert. Ablauf in `FORK.md`. Vor dem Merge den Diff lesen, weil das Ergebnis als root installiert wird und Code im Kernel ausführt.
+- Upstream-Dateien nur ändern, wo es fachlich nötig ist, und nicht umformatieren, damit Merges konfliktarm bleiben. Eigene Dokumentation gehört in eigene Dateien (`FORK.md`, `TODO.md`, `changelog.md`), nicht in die Upstream-`README.md`.
+- Jede Abweichung an Upstream-Dateien in `FORK.md` unter „Eigene Abweichungen“ eintragen.
+- Gebaute Installer (`install.run`), Synology-Originale und daraus entpackte Dateien (`*.deb`) nie einchecken und nie öffentlich ablegen; sie enthalten proprietäre Programme von Synology.
+
+# Kernelmodul
+
+- Änderungen unter `build-tools/patches/synosnap/` nie ohne Kompiliertest gegen die eingesetzten Kernel ausrollen und nie zuerst auf einem produktiven Host. Ein erfolgreicher Kompiliertest belegt nur, dass das Modul baut, nicht dass Snapshots oder Backups funktionieren.
+- Bei jeder Änderung am Modul die Version anheben; DKMS und dpkg erkennen gleiche Versionsnummern nicht als neuen Stand. Fundstellen der Versionen stehen in `FORK.md`.
+- `build.sh`, `verify_build.sh` und `make` nur auf Auftrag und nur in einer Testumgebung ausführen.
+
+# Commit-Messages
+
+- Schreibe Commit-Messages (Betreff und Text) immer auf Deutsch. Englische Fachbegriffe wie Disk, Compiler oder Commit sind erlaubt, wo sie sich anbieten; Satzbau und übrige Wörter sind deutsch.
+- Beispiel: `README.md um Build-Anleitung ergänzt` statt `Add build instructions to README.md`.
+
+# Changelog
+
+- Halte Änderungen in `changelog.md` dieses Repos fest, nicht im zentralen Changelog des Ansible-Projekts: neue Punkte oben im Abschnitt des aktuellen Datums; fehlt er, oben `# JJJJ-MM-TT`, eine Leerzeile und den Punkt als Listeneintrag anlegen.

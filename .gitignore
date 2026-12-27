@@ -21,3 +21,10 @@ Thumbs.db
 .claude/
 continue.md
 result.md
+
+# IDE und Synology Drive
+.idea/
+.SynologyWorkingDirectory/
+
+# macOS-Ordnersymbol "Icon\r" (Name endet auf einen Wagenrücklauf), legt Finder bzw. Synology Drive an
+Icon?

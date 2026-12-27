@@ -1,0 +1,34 @@
+# Aufgaben
+
+Details und Begründung zu jeder Nummer in den [Befunden](../../doc/befunde/abb-linux-agent.md) bzw. in [Aufgaben und Ideen](../../doc/aufgaben/abb-linux-agent-ideen.md) (setzt den lokalen Checkout unter `ansible/repos/` voraus).
+
+## Als Nächstes
+
+Von Manuel am 27.12.2026 gewählt, Umsetzung nach Fork und Doku.
+
+- [ ] AB8 Kompiliertest des Moduls in GitLab-CI gegen die eingesetzten Kernel.
+- [ ] AB9 Reproduzierbarer Build und nicht öffentliche Ablage von `install.run` mit Prüfsumme.
+
+## Befunde der Analyse vom 27.12.2026
+
+Nur Vorschläge, noch nicht beauftragt.
+
+### Korrigieren
+
+- [ ] AB1 `genconfig.sh`: Rückfall auf `/proc/kallsyms` liefert für einen nicht laufenden Kernel falsche Adressen.
+- [ ] AB2 `genconfig.sh`: lädt ein Debug-Paket ohne Signaturprüfung und entpackt es als root.
+- [ ] AB3 `build.sh`: prüft Version und Prüfsumme des Originals nicht und meldet Ersetzungen als erfolgt, die nicht gegriffen haben.
+- [ ] AB4 `main.c`: Lesefehler beim COW-Klon führt beim Beenden zur Endlosschleife im COW-Thread.
+- [ ] AB5 `main.c`: Verdacht auf Überlast des COW-Threads (Ersteinschätzung, Hypothese; ohne Vorrang).
+- [ ] AB6 `main.c`: Schwächen beim Einhängen in den I/O-Pfad (doppelte Queue-Referenz bei Partitionen, Wiedereintritt aus dem Device-Mapper).
+- [ ] AB7 `verify_build.sh` prüft noch die alten Versionen 3.1.0-4969 und 0.11.6.
+
+### Klären
+
+- [ ] AB13 Abstand zum unveränderten Synology-Quelltext und Herkunft der installierten Pakete belegen.
+
+### Verbessern
+
+- [ ] AB10 `modinfo` zeigt 0.12.10 statt 0.12.12 (`elastio-snap.h`).
+- [ ] AB11 `LICENSE`-Datei mit dem GPL-v2-Text fehlt.
+- [ ] AB12 `main.c`: nachgebaute interne Kernelstrukturen und Aufrufe über Symboladressen bei jedem neuen Kernel prüfen.
