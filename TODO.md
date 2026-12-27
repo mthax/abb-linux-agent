@@ -6,7 +6,9 @@ Details und Begründung zu jeder Nummer in den [Befunden](../../doc/befunde/abb-
 
 Von Manuel am 27.12.2026 gewählt, Umsetzung nach Fork und Doku.
 
-- [ ] AB8 Kompiliertest des Moduls in GitLab-CI gegen die eingesetzten Kernel.
+- [ ] AB8 Kompiliertest des Moduls in GitLab-CI gegen die eingesetzten Kernel. Stand 27.12.2026: `.gitlab-ci.yml` angelegt, Pipeline noch nicht gelaufen.
+- [ ] AB14 Proxmox-Header im Installer. Stand 27.12.2026: umgesetzt, offen sind ein vollständiger Build und der Test auf dem ersten Proxmox-Host.
+- [ ] AB15 Modul gegen Kernel 7.3 bauen (Ergebnis des Kompiliertests abwarten).
 - [ ] AB9 Reproduzierbarer Build und nicht öffentliche Ablage von `install.run` mit Prüfsumme.
 
 ## Befunde der Analyse vom 27.12.2026
@@ -25,6 +27,9 @@ Nur Vorschläge, noch nicht beauftragt.
 
 ### Klären
 
+- [ ] AB16 Secure Boot auf einem Proxmox-Host: Signatur und Eintrag des Schlüssels klären, bevor der Agent dort installiert wird.
+- [ ] AB17 Header beim Wechsel der Proxmox-Kernelserie von Hand nachziehen (Betriebshinweis in `FORK.md`).
+- [ ] AB18 Fehlgeschlagener Modulbau hält ein Kernel-Update auf.
 - [ ] AB13 Abstand zum unveränderten Synology-Quelltext und Herkunft der installierten Pakete belegen.
 
 ### Verbessern
