@@ -1,5 +1,7 @@
 # 2026-12-27
 
+- `build.sh` erstmals vollständig gelaufen (Stand `v1.0`, unter Debian 13): Der gebaute Installer unterscheidet sich von Synologys Original nur in den vorgesehenen Stellen (Paketliste in `install.sh`, `kernel_packages.sh`, Versionen, Modulquellen, eine Zeile in `postinst`, `DRIVER_INFO`); Programme, Rechte und Besitzer des Agentenpakets sind gleich. `README.md` und `TODO.md` nachgezogen.
+- Release 1.0 als Vorabversion (Auftrag Manuel): Tag `v1.0` auf Commit `b8ed19c`, in GitLab angelegt und nach GitHub gespiegelt; Release bei GitHub ohne Anhang, mit dem Hinweis „nur kompiliergetestet“. Abzeichen in der `README.md` auf `?branch=main` umgestellt. Ablauf für Releases in `FORK.md`.
 - Kompiliertest für den GitHub-Spiegel (Auftrag Manuel): `.github/workflows/kompiliertest.yml` neu, mit denselben Kerneln, Images und Bauschritten wie `.gitlab-ci.yml`; der Upstream-Workflow `test-dkms.yml` ist entfernt. Abzeichen in der `README.md`, Regel zum Gleichhalten in `AGENTS.md`, Einzelheiten in `FORK.md`. Erster Lauf bei GitHub am 27.12.2026 für alle vier Kernel grün (Modulversion 0.12.1201, `vermagic` je Kernel passend). `.gitlab-ci.yml` ist unverändert.
 - `LICENSE` ergänzt (Auftrag Manuel, AB11): unveränderter Text der GNU General Public License Version 2 von gnu.org. `README.md`, `FORK.md` und `TODO.md` verweisen darauf.
 - GitHub-Spiegel läuft (von Manuel in GitLab eingerichtet): `main` und die vier Upstream-Tags stehen bei GitHub auf demselben Stand wie in GitLab. `FORK.md` und `AGENTS.md` von „vorgesehen“ auf „eingerichtet“ umgestellt.
