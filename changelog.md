@@ -1,5 +1,6 @@
 # 2026-12-27
 
+- `TODO.md` um AB19 bis AB22 ergänzt (veraltete Basis, Versionskollision `synosnap` 0.12.12, Patch-Dateien statt ganzer Dateien, Aktualisierung durch den Backup-Server) und in `FORK.md` den Stand der Vorlage (Originale bis 3.2.4-5568) vermerkt; nur Doku.
 - Proxmox-Unterstützung im Installer (Auftrag Manuel; kein vollständiger Build, nicht auf einem Host getestet): `build-tools/build.sh` ersetzt in Synologys `install.sh` die feste Paketliste durch das Einbinden von `build-tools/patches/kernel_packages.sh` und bricht ab, wenn die erwartete Zeile nicht genau einmal vorkommt. Auf Kerneln mit der Endung `-pve` verlangt der Installer jetzt `proxmox-headers-<Kernel>` und das Metapaket der Kernelserie, überall sonst wie bisher `linux-headers-<Kernel>`.
 - Kompiliertest des Kernelmoduls als GitLab-CI (AB8, Auftrag Manuel; Pipeline noch nicht gelaufen): `.gitlab-ci.yml` baut `synosnap` per DKMS gegen Proxmox `7.3.9-1-pve`, `7.3.11-1-pve`, `7.0.14-36-pve` und Ubuntu `7.0.0-56-generic`.
 - `FORK.md` um die Abweichungen am Code und den Abschnitt „Proxmox“ ergänzt, `TODO.md` nachgezogen.

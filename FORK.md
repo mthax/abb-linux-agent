@@ -9,7 +9,7 @@ Eigenständig gepflegte Fassung. Beschreibung, Kernel-Tabelle und Bauanleitung d
 | Upstream | <https://github.com/Peppershade/abb-linux-agent>, Standard-Branch `master` |
 | Übernommener Stand | `d04e7ee` vom 11.06.2026 (jüngster Tag davor: `v3.2.0-5055`) |
 | Versionen | Agent 3.2.0-5055, Kernelmodul `synosnap` 0.12.12 |
-| Vorlage von Synology | Agent 3.2.0-5053 mit `synosnap` 0.12.10 (laut Upstream) |
+| Vorlage von Synology | Agent 3.2.0-5053 mit `synosnap` 0.12.10 (laut Upstream). Neuere Originale gibt es bis 3.2.4-5568 (21.12.2026); der Fork beruht noch auf 3.2.0-5053. Deren `synosnap` 0.12.12 ist ein anderer Treiber und trägt dieselbe Nummer wie das Modul dieses Forks. |
 | Herkunft des Moduls | `dattobd` (Datto) → `elastio-snap` (Elastio, heute [Axcient](https://github.com/Axcient/elastio-snap)) → `synosnap` (Synology) |
 
 ## Lizenz

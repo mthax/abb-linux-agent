@@ -24,6 +24,7 @@ Nur Vorschläge, noch nicht beauftragt.
 - [ ] AB5 `main.c`: Verdacht auf Überlast des COW-Threads (Ersteinschätzung, Hypothese; ohne Vorrang).
 - [ ] AB6 `main.c`: Schwächen beim Einhängen in den I/O-Pfad (doppelte Queue-Referenz bei Partitionen, Wiedereintritt aus dem Device-Mapper).
 - [ ] AB7 `verify_build.sh` prüft noch die alten Versionen 3.1.0-4969 und 0.11.6.
+- [ ] AB20 Versionskollision: Synologys `synosnap` 0.12.12 (im Original 3.2.4-5568) trägt dieselbe Nummer wie das gepatchte Modul des Forks, aber anderen Quelltext; eigene Modulversion wählen.
 
 ### Klären
 
@@ -31,9 +32,12 @@ Nur Vorschläge, noch nicht beauftragt.
 - [ ] AB17 Header beim Wechsel der Proxmox-Kernelserie von Hand nachziehen (Betriebshinweis in `FORK.md`).
 - [ ] AB18 Fehlgeschlagener Modulbau hält ein Kernel-Update auf.
 - [ ] AB13 Abstand zum unveränderten Synology-Quelltext und Herkunft der installierten Pakete belegen.
+- [ ] AB22 Klären, ob der Backup-Server Linux-Agenten selbst aktualisiert (Agenten-Log, Aufgabenstatus); Risiko: Synologys Treiber 0.12.12 ohne die Kernel-Korrekturen des Forks.
 
 ### Verbessern
 
 - [ ] AB10 `modinfo` zeigt 0.12.10 statt 0.12.12 (`elastio-snap.h`).
 - [ ] AB11 `LICENSE`-Datei mit dem GPL-v2-Text fehlt.
 - [ ] AB12 `main.c`: nachgebaute interne Kernelstrukturen und Aufrufe über Symboladressen bei jedem neuen Kernel prüfen.
+- [ ] AB19 Basis veraltet: Synology 3.2.4-5568 statt 3.2.0-5053; Kernel-Korrekturen müssten auf den neuen Journal-Treiber portiert werden.
+- [ ] AB21 `build.sh` ersetzt ganze Dateien statt Patches anzuwenden; Änderungen als Patch-Dateien gegen ein per Prüfsumme festgelegtes Original führen.
