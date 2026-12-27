@@ -8,8 +8,8 @@ Eigenständig gepflegte Fassung. Beschreibung, Kernel-Tabelle und Bauanleitung d
 |---|---|
 | Upstream | <https://github.com/Peppershade/abb-linux-agent>, Standard-Branch `master` |
 | Übernommener Stand | `d04e7ee` vom 11.06.2026 (jüngster Tag davor: `v3.2.0-5055`) |
-| Versionen | Agent 3.2.0-5055, Kernelmodul `synosnap` 0.12.12 |
-| Vorlage von Synology | Agent 3.2.0-5053 mit `synosnap` 0.12.10 (laut Upstream). Neuere Originale gibt es bis 3.2.4-5568 (21.12.2026); der Fork beruht noch auf 3.2.0-5053. Deren `synosnap` 0.12.12 ist ein anderer Treiber und trägt dieselbe Nummer wie das Modul dieses Forks. |
+| Versionen | Agent 3.2.4-5568 (Nummer von Synology), Kernelmodul `synosnap` 0.12.1201 (eigene Nummer) |
+| Vorlage von Synology | Agent 3.2.4-5568 vom 21.12.2026 mit `synosnap` 0.12.12, seit 27.12.2026. Der Upstream beruht weiter auf 3.2.0-5053 mit `synosnap` 0.12.10; sein gepatchtes Modul heißt ebenfalls 0.12.12, ist aber ein anderer Treiber. |
 | Herkunft des Moduls | `dattobd` (Datto) → `elastio-snap` (Elastio, heute [Axcient](https://github.com/Axcient/elastio-snap)) → `synosnap` (Synology) |
 
 ## Lizenz
@@ -38,30 +38,70 @@ git merge --no-ff --no-commit upstream/master
 ```
 
 - Zuerst den Diff vollständig lesen: neue Downloads, Änderungen an `build.sh`, `genconfig.sh`, `dkms.conf` und eingecheckte Binärdateien besonders beachten.
+- Der Upstream beruht auf einer älteren Synology-Basis. Unter `build-tools/` sind deshalb Konflikte zu erwarten: nie den Upstream-Stand von `main.c` übernehmen, sondern einzelne Korrekturen von Hand übertragen (siehe „Basis wechseln“).
 - Danach den vorgemerkten Merge prüfen, Tabelle und Abweichungen in dieser Datei sowie `changelog.md` nachziehen und erst dann committen. Abbrechen geht mit `git merge --abort`.
 - Zusätzlich lohnt der Blick auf `Axcient/elastio-snap`: Dort erscheinen Anpassungen an neue Kernel oft früher.
 
+## Basis wechseln
+
+Neue Fassung des Synology-Installers als Grundlage übernehmen:
+
+1. Installer aus dem Synology-Archiv laden, in einen leeren Ordner außerhalb des Repos entpacken und nur lesen. Prüfsummen beider DEBs notieren.
+2. `usr/src/synosnap-<Version>/` mit dem bisherigen Original vergleichen und Synologys Änderungen lesen. Ebenso `install.sh`, `dkms_common.postinst` und die Paketskripte.
+3. Die Quellen unter `build-tools/patches/synosnap/` durch das Original ersetzen. `freeze_super_3.c` bleibt, Synologys `.gitignore` kommt nicht mit.
+4. Jede Änderung aus „Eigene Abweichungen“ einzeln übertragen, nicht blind per `patch`. Danach neue Stellen suchen, die dasselbe Problem haben, z. B. weitere Verwendungen von `ELASTIO_SNAP_PASSTHROUGH`.
+5. Kernel-Header der eingesetzten Kernel gegen die benutzten Funktionen prüfen, dazu die nachgebauten Strukturen `mount` und `mnt_namespace`.
+6. Versionen und Prüfsummen nachziehen (nächster Abschnitt), Kompiliertest laufen lassen, zuerst auf einem Testhost installieren.
+
 ## Versionsnummern
+
+- **Agent:** Nummer von Synology, derzeit `3.2.4-5568`. Der Agent ist bis auf die Datei `DRIVER_INFO` unverändert.
+- **Modul:** `0.12.1201` = Synologys `0.12.12` plus zwei Stellen für die Fassung des Forks (`01`). Die nächste Fassung auf derselben Basis ist `0.12.1202`, auf einer Basis 0.12.13 wäre es `0.12.1301`.
+- Eine vierte Stelle (`0.12.12.1`) geht nicht: Synologys `install.sh` vergleicht nur drei Felder und hielte das Modul für gleich alt. Dieselbe Nummer wie Synology geht auch nicht, weil dpkg und DKMS den Unterschied dann nicht erkennen.
+- **Folge:** Für `install.sh` ist `0.12.1201` neuer als jedes Original `0.12.x`. Ein späterer Original-Installer ersetzt das Modul also nicht, wohl aber den Agenten. Wer zu Synologys Treiber zurück will, entfernt vorher das Paket `synosnap`.
 
 Die Version steht an mehreren Stellen und wird beim Bauen nicht aus einer Quelle abgeleitet:
 
-- `build-tools/build.sh`: `AGENT_VERSION`, `AGENT_BUILD_TAG`, `SYNOSNAP_VERSION` und die Ersetzung der Build-Nummer in den Programmen
+- `build-tools/build.sh`: `AGENT_VERSION`, `SYNOSNAP_VERSION`, `ORIG_SYNOSNAP_VERSION` und die Prüfsummen der Originale
 - `build-tools/patches/variables.sh`: Dateinamen und Versionen für den Installer
-- `build-tools/patches/synosnap/elastio-snap.h`: `ELASTIO_SNAP_VERSION`, das ist die Version, die `modinfo` zeigt (derzeit noch 0.12.10)
-- `build-tools/patches/synosnap/dkms.conf`: `PACKAGE_VERSION`; diese Datei übernimmt `build.sh` nicht, sondern setzt die Version in der `dkms.conf` aus dem Synology-Paket
+- `build-tools/patches/synosnap/elastio-snap.h`: `ELASTIO_SNAP_VERSION`, das ist die Version, die `modinfo` zeigt
+- `build-tools/patches/synosnap/dkms.conf`: `PACKAGE_VERSION`; nur der Kompiliertest liest sie hier. `build.sh` übernimmt die Datei nicht, sondern setzt die Version in der `dkms.conf` aus dem Synology-Paket.
+- `DRIVER_INFO` im Agentenpaket: setzt `build.sh`. Ist das Modul nicht geladen, ruft der Agent `dkms install synosnap/<diese Version>` auf und gibt auf, wenn das scheitert.
+
+Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, lässt `install.sh` den installierten Agenten stehen, und dort bleibt die alte Version in `DRIVER_INFO`. Dann die Datei auf dem Host anpassen (`/opt/Synology/ActiveBackupforBusiness/data/DRIVER_INFO`) oder den Agenten neu installieren.
 
 ## Eigene Abweichungen
 
 - Verwaltungsdateien: `AGENTS.md`, `CLAUDE.md`, `FORK.md`, `TODO.md`, `changelog.md`
 - `.gitignore`: drei Muster für Entwicklungsumgebung, Synology Drive und macOS ergänzt
+- `build-tools/build.sh`: baut auf 3.2.4-5568 auf und bricht ab, wenn eine der beiden Original-DEBs nicht die hinterlegte SHA-256-Summe hat. Am Agenten ändert es nur die Treiberversion in `DRIVER_INFO`; die Ersetzung der Build-Nummer in den Programmen (Upstream) ist entfallen.
 - `build-tools/build.sh`: ersetzt beim Packen in Synologys `install.sh` die Zeile `packages=(linux-headers-$(uname -r) dkms make)` durch das Einbinden von `kernel_packages.sh`. Steht sie im Original nicht genau einmal, bricht der Build ab.
 - `build-tools/patches/kernel_packages.sh` (neu): Paketliste des Installers, mit eigenem Zweig für Proxmox
 - `.gitlab-ci.yml` (neu): Kompiliertest des Moduls gegen die eingesetzten Kernel
-- Am Kernelmodul (`build-tools/patches/synosnap/`) und am GitHub-Workflow: keine. Der Workflow ist in GitLab wirkungslos.
+- `README.md`, `verify_build.sh` und GitHub-Workflow: unverändert vom Upstream und damit auf dem Stand älterer Versionen. Der Workflow ist in GitLab wirkungslos.
+
+### Kernelmodul gegen Synologys 0.12.12
+
+Alle Änderungen gegenüber dem Original; Zeilen in `build-tools/patches/synosnap/main.c`, wenn nichts anderes dabeisteht. Herkunft „Upstream“ heißt: aus dem Upstream-Fork auf den neuen Quelltext übertragen.
+
+| Änderung | Fundstelle | Herkunft |
+|---|---|---|
+| `freeze_super()` und `thaw_super()` mit drittem Argument (Kernel ab 6.17), eigener Feature-Test | 6286, 6360, `configure-tests/feature-tests/freeze_super_3.c` | Upstream |
+| Eigene Schreibzugriffe von `snap_mrf_thread` am Thread erkennen statt an Bit 28 in `bio->bi_opf`; Makros `ELASTIO_SNAP_PASSTHROUGH` entfernt | 969–989, 5441–5444, 6007 | Upstream |
+| Direkte Schreibzugriffe in COW-Datei und Journal (`file_write_block()`, neu in 0.12.12) am Zeiger `sd_direct_bio` erkennen statt an Bit 28 | 1240, 2031–2033, 6007 | eigen |
+| `strncpy()` ersetzt, die Funktion gibt es in Kernel 7.3 nicht mehr | 1763, 1808, 1884, 1886, `nl_debug.c:34` | eigen |
+| Keine Fehlermeldung im Kernel-Log für nicht vorhandene Geräte und unbekannte ioctls; Rückgabewerte unverändert | 7353, 7459, 7572, 7594, 7743 | Upstream |
+| Modulversion | `elastio-snap.h:19`, `dkms.conf:2` | eigen |
+
+Nicht übernommen ist die Upstream-Änderung, nach der `IOCTL_TRANSITION_INC` Erfolg statt `-EINVAL` meldet, wenn das Gerät schon inkrementell läuft: Sie ändert einen Rückgabewert, den der Agent auswertet, nur um Log-Meldungen zu sparen, und ist mit Agent 3.2.4 nicht getestet. Hier gilt Synologys Verhalten.
+
+Ebenfalls nicht übernommen ist der Rückfall des Upstreams auf `/proc/kallsyms` in `genconfig.sh`: Er kann beim Bau für einen nicht laufenden Kernel falsche Adressen einbauen. Es gilt Synologys Original: Fehlt die `System.map` eines nicht laufenden Kernels, versucht es, ein Debug-Paket zu laden, und bricht ab, wenn das scheitert.
+
+Zu Bit 28: Der Kernel belegt es selbst, in 6.17 und 6.18 mit `REQ_P2PDMA`, in 6.16 und ab 6.19 mit `REQ_NOUNMAP`. Die vom Upstream beschriebene Datenkorruption betrifft 6.17 und 6.18; in den übrigen Kerneln ist die Belegung trotzdem falsch.
 
 ## Proxmox
 
-Stand 27.12.2026: umgesetzt, aber weder vollständig gebaut noch auf einem Host getestet. Synologys Installer scheitert auf Proxmox, weil es `linux-headers-<Kernel>` dort nicht gibt.
+Stand 27.12.2026: umgesetzt, auch für die Basis 3.2.4-5568, aber weder vollständig gebaut noch auf einem Host getestet. Synologys Installer scheitert auf Proxmox, weil es `linux-headers-<Kernel>` dort nicht gibt.
 
 Auf Kerneln mit der Endung `-pve` installiert der Installer vor `dkms` und `make`:
 
@@ -70,7 +110,8 @@ Auf Kerneln mit der Endung `-pve` installiert der Installer vor `dkms` und `make
 
 Grenzen und Betrieb:
 
-- **Kernel:** Der Upstream hat das Modul nur bis Kernel 7.0 getestet. Ob es gegen 7.3 baut, zeigt der Kompiliertest; ob Snapshots und Backups dort funktionieren, zeigt er nicht.
+- **Kernel:** Der Upstream hat sein Modul (alte Basis) nur bis Kernel 7.0 getestet. Ob dieser Stand gegen 7.3 baut, zeigt der Kompiliertest; ob Snapshots und Backups dort funktionieren, zeigt er nicht.
+- **Erste Sicherung nach dem Wechsel:** Das alte Modul wird beim Upgrade entladen. Laut Synology ist die erste Sicherung danach eine Vollsicherung.
 - **Gebaut wird nicht für alle Kernel:** Bei der Installation entsteht das Modul nur für den laufenden und den neuesten installierten Kernel, für den neuesten nur mit vorhandenen Headern. Für einen älteren Rückfall-Kernel die Header installieren und `dkms autoinstall -k <Kernel>` ausführen.
 - **Kernel-Updates:** Baut das Modul gegen einen neuen Kernel nicht, schlägt auch die Konfiguration des Kernelpakets fehl, und `apt` endet mit Fehler (aus den Paketskripten hergeleitet: Der Kernel ruft DKMS mit `run-parts --exit-on-error` auf). Vor einem Kernel-Update deshalb den Kompiliertest um diesen Kernel ergänzen und danach `dkms status` prüfen.
 - **Wechsel der Kernelserie** (z. B. 7.3 auf 7.4): Das Metapaket der alten Serie bringt die neuen Header nicht mit, DKMS überspringt den neuen Kernel dann ohne Fehler. Vor dem Neustart `proxmox-headers-<neue Serie>` installieren und `dkms autoinstall -k <neuer Kernel>` ausführen.
