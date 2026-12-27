@@ -7,7 +7,7 @@ Details und Begründung zu jeder Nummer in den [Befunden](../../doc/befunde/abb-
 Von Manuel am 27.12.2026 gewählt, Umsetzung nach Fork und Doku.
 
 - [x] AB8 Kompiliertest des Moduls in GitLab-CI gegen die eingesetzten Kernel. Stand 27.12.2026: Pipeline laut Manuel durchgelaufen; derselbe Test läuft als GitHub Action im Spiegel, erster Lauf am 27.12.2026 für alle vier Kernel grün.
-- [ ] AB14 Proxmox-Header im Installer. Stand 27.12.2026: umgesetzt, offen sind ein vollständiger Build und der Test auf dem ersten Proxmox-Host.
+- [x] AB14 Proxmox-Header im Installer. Stand 27.12.2026: auf einem Proxmox Backup Server 4 mit Kernel 7.3.9-1-pve installiert; Header, DKMS-Bau und Laden des Moduls ohne Fehler.
 - [ ] AB15 Modul gegen Kernel 7.3 bauen. Stand 27.12.2026: `strncpy()` ersetzt, das es in 7.3 nicht mehr gibt; Syntax und Symbole gegen die Proxmox-Header geprüft, Kompiliertest steht aus.
 - [ ] AB9 Reproduzierbarer Build und nicht öffentliche Ablage von `install.run` mit Prüfsumme.
 
