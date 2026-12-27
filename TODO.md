@@ -8,7 +8,7 @@ Von Manuel am 27.12.2026 gewählt, Umsetzung nach Fork und Doku.
 
 - [ ] AB8 Kompiliertest des Moduls in GitLab-CI gegen die eingesetzten Kernel. Stand 27.12.2026: `.gitlab-ci.yml` angelegt, Pipeline noch nicht gelaufen.
 - [ ] AB14 Proxmox-Header im Installer. Stand 27.12.2026: umgesetzt, offen sind ein vollständiger Build und der Test auf dem ersten Proxmox-Host.
-- [ ] AB15 Modul gegen Kernel 7.3 bauen (Ergebnis des Kompiliertests abwarten).
+- [ ] AB15 Modul gegen Kernel 7.3 bauen. Stand 27.12.2026: `strncpy()` ersetzt, das es in 7.3 nicht mehr gibt; Syntax und Symbole gegen die Proxmox-Header geprüft, Kompiliertest steht aus.
 - [ ] AB9 Reproduzierbarer Build und nicht öffentliche Ablage von `install.run` mit Prüfsumme.
 
 ## Befunde der Analyse vom 27.12.2026
@@ -17,14 +17,14 @@ Nur Vorschläge, noch nicht beauftragt.
 
 ### Korrigieren
 
-- [ ] AB1 `genconfig.sh`: Rückfall auf `/proc/kallsyms` liefert für einen nicht laufenden Kernel falsche Adressen.
+- [ ] AB1 `genconfig.sh`: Rückfall auf `/proc/kallsyms` liefert für einen nicht laufenden Kernel falsche Adressen. Stand 27.12.2026: Rückfall entfernt (Synologys Original), Kompiliertest steht aus.
 - [ ] AB2 `genconfig.sh`: lädt ein Debug-Paket ohne Signaturprüfung und entpackt es als root.
-- [ ] AB3 `build.sh`: prüft Version und Prüfsumme des Originals nicht und meldet Ersetzungen als erfolgt, die nicht gegriffen haben.
+- [ ] AB3 `build.sh`: prüft Version und Prüfsumme des Originals nicht und meldet Ersetzungen als erfolgt, die nicht gegriffen haben. Stand 27.12.2026: Prüfsummen und Kontrolle von `DRIVER_INFO` eingebaut, noch kein Build gelaufen.
 - [ ] AB4 `main.c`: Lesefehler beim COW-Klon führt beim Beenden zur Endlosschleife im COW-Thread.
 - [ ] AB5 `main.c`: Verdacht auf Überlast des COW-Threads (Ersteinschätzung, Hypothese; ohne Vorrang).
 - [ ] AB6 `main.c`: Schwächen beim Einhängen in den I/O-Pfad (doppelte Queue-Referenz bei Partitionen, Wiedereintritt aus dem Device-Mapper).
 - [ ] AB7 `verify_build.sh` prüft noch die alten Versionen 3.1.0-4969 und 0.11.6.
-- [ ] AB20 Versionskollision: Synologys `synosnap` 0.12.12 (im Original 3.2.4-5568) trägt dieselbe Nummer wie das gepatchte Modul des Forks, aber anderen Quelltext; eigene Modulversion wählen.
+- [ ] AB20 Versionskollision: Synologys `synosnap` 0.12.12 (im Original 3.2.4-5568) trägt dieselbe Nummer wie das gepatchte Modul des Forks, aber anderen Quelltext. Stand 27.12.2026: Modul heißt jetzt 0.12.1201, noch nicht gebaut oder installiert.
 
 ### Klären
 
@@ -36,8 +36,8 @@ Nur Vorschläge, noch nicht beauftragt.
 
 ### Verbessern
 
-- [ ] AB10 `modinfo` zeigt 0.12.10 statt 0.12.12 (`elastio-snap.h`).
+- [ ] AB10 `modinfo` zeigt 0.12.10 statt 0.12.12 (`elastio-snap.h`). Stand 27.12.2026: Version überall 0.12.1201, am gebauten Modul noch zu prüfen.
 - [ ] AB11 `LICENSE`-Datei mit dem GPL-v2-Text fehlt.
 - [ ] AB12 `main.c`: nachgebaute interne Kernelstrukturen und Aufrufe über Symboladressen bei jedem neuen Kernel prüfen.
-- [ ] AB19 Basis veraltet: Synology 3.2.4-5568 statt 3.2.0-5053; Kernel-Korrekturen müssten auf den neuen Journal-Treiber portiert werden.
+- [ ] AB19 Basis auf Synology 3.2.4-5568 heben. Stand 27.12.2026: Kernel-Korrekturen auf den neuen Journal-Treiber übertragen; offen sind Kompiliertest, Build unter Linux und Test von Snapshot, Aushängen und Sicherung auf einem Testhost.
 - [ ] AB21 `build.sh` ersetzt ganze Dateien statt Patches anzuwenden; Änderungen als Patch-Dateien gegen ein per Prüfsumme festgelegtes Original führen.
