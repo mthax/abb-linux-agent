@@ -199,6 +199,16 @@ mkdir -p "$PAYLOAD_DIR"
 cp "$EXTRACTED/install.sh" "$PAYLOAD_DIR/"
 cp "$EXTRACTED/dkms_common.postinst" "$PAYLOAD_DIR/"
 
+# Proxmox-Unterstützung: Synologys install.sh verlangt fest linux-headers-<Kernel>. Die Zeile wird durch das Einbinden von
+# kernel_packages.sh ersetzt. Steht sie im Original nicht genau einmal, bricht der Build ab.
+info "  Patching install.sh: Paketliste aus kernel_packages.sh (Proxmox-Unterstützung)..."
+if [ "$(grep -cxF 'packages=(linux-headers-$(uname -r) dkms make)' "$PAYLOAD_DIR/install.sh")" != "1" ]; then
+    fail "install.sh: Zeile 'packages=(linux-headers-\$(uname -r) dkms make)' nicht genau einmal gefunden, Original geändert?"
+fi
+sed -i 's|^packages=(linux-headers-$(uname -r) dkms make)$|. ./kernel_packages.sh|' "$PAYLOAD_DIR/install.sh"
+grep -qxF '. ./kernel_packages.sh' "$PAYLOAD_DIR/install.sh" || fail "install.sh: Ersetzung der Paketliste hat nicht gegriffen"
+sed 's/\r//' "$PATCHES_DIR/kernel_packages.sh" > "$PAYLOAD_DIR/kernel_packages.sh"
+
 # Copy patched variables.sh (strip CRLF in case of Windows checkout)
 sed 's/\r//' "$PATCHES_DIR/variables.sh" > "$PAYLOAD_DIR/variables.sh"
 
