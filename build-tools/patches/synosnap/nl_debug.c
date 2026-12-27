@@ -31,7 +31,9 @@ int nl_send_event(enum nl_msg_type type, const char *func, int line, struct nl_p
 
 	if (func) {
 		msg->source.line = line;
-		strncpy(msg->source.func, func, sizeof(msg->source.func));
+		//strncpy() is gone since kernel 7.3
+		memset(msg->source.func, 0, sizeof(msg->source.func));
+		memcpy(msg->source.func, func, strnlen(func, sizeof(msg->source.func) - 1));
 	}
 
 	memcpy(&msg->params, params, sizeof(*params));
