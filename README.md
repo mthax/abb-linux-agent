@@ -3,7 +3,7 @@
 
 # abb-linux-agent
 
-[![Kompiliertest](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml/badge.svg)](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml)
+[![Kompiliertest](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml/badge.svg?branch=main)](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml)
 
 **Synology Active Backup for Business Agent für Proxmox und neuere Linux-Kernel.**
 
