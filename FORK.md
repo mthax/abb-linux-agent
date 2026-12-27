@@ -75,6 +75,7 @@ Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, lässt `install.s
 ## Eigene Abweichungen
 
 - Verwaltungsdateien: `AGENTS.md`, `CLAUDE.md`, `FORK.md`, `TODO.md`, `changelog.md`
+- `ANLEITUNG.md` (neu, 28.12.2026): Schritt-für-Schritt-Anleitung für den Stand dieses Forks
 - `.gitignore`: drei Muster für Entwicklungsumgebung, Synology Drive und macOS ergänzt
 - `build-tools/build.sh`: baut auf 3.2.4-5568 auf und bricht ab, wenn eine der beiden Original-DEBs nicht die hinterlegte SHA-256-Summe hat. Am Agenten ändert es nur die Treiberversion in `DRIVER_INFO`; die Ersetzung der Build-Nummer in den Programmen (Upstream) ist entfallen.
 - `build-tools/build.sh`: ersetzt beim Packen in Synologys `install.sh` die Zeile `packages=(linux-headers-$(uname -r) dkms make)` durch das Einbinden von `kernel_packages.sh`. Steht sie im Original nicht genau einmal, bricht der Build ab.
@@ -106,7 +107,7 @@ Zu Bit 28: Der Kernel belegt es selbst, in 6.17 und 6.18 mit `REQ_P2PDMA`, in 6.
 
 ## Proxmox
 
-Stand 27.12.2026: umgesetzt, auch für die Basis 3.2.4-5568, aber weder vollständig gebaut noch auf einem Host getestet. Synologys Installer scheitert auf Proxmox, weil es `linux-headers-<Kernel>` dort nicht gibt.
+Stand 28.12.2026: umgesetzt und auf Proxmox Backup Server 4 mit Kernel `7.3.9-1-pve` getestet (Installation, Laden des Moduls, erste Vollsicherung); auf Proxmox VE noch nicht. Einzelheiten in der README unter „Getestet“. Synologys Installer scheitert auf Proxmox, weil es `linux-headers-<Kernel>` dort nicht gibt.
 
 Auf Kerneln mit der Endung `-pve` installiert der Installer vor `dkms` und `make`:
 

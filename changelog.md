@@ -1,5 +1,6 @@
 # 2026-12-28
 
+- `ANLEITUNG.md` neu (Auftrag Manuel): Schritt-für-Schritt-Anleitung vom leeren Rechner bis zur geprüften Sicherung, mit Prüfungen und erwarteten Ausgaben je Schritt; in der `README.md` oben und im Abschnitt „Bauen“ verlinkt, in `FORK.md` und `AGENTS.md` eingetragen. Ungetestete Schritte (Wiederherstellung, Neustart, Kernel-Update) sind als solche markiert. Dabei in `FORK.md` den veralteten Stand im Abschnitt „Proxmox“ korrigiert.
 - Sicherungen unter Ubuntu 26.04 mit Release 1.0 getestet: Vollsicherung auf Kernel 7.0.0-56-generic und 7.0.0-48-generic abgeschlossen, danach eine inkrementelle Folgesicherung auf 7.0.0-56-generic über die Änderungsverfolgung des Moduls. Die Fehlerzeile beim zweiten Übergang in den inkrementellen Modus (AB26) ist damit als reine Logmeldung belegt. `README.md` (Abschnitt „Getestet“) und `TODO.md` nachgezogen.
 
 # 2026-12-27

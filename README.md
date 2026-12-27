@@ -16,6 +16,8 @@ Dieser Fork von [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb
 | Auf Proxmox | Gesichert wird das System des Hosts. Gäste und Daten auf ZFS werden nicht gesichert |
 | Stand | Release 1.0: Basis Synology 3.2.4-5568, Kernelmodul `synosnap` 0.12.1201. Auf Proxmox Backup Server 4 und Ubuntu 26.04 installiert und gesichert; Wiederherstellung noch nicht getestet |
 
+**Anleitung:** Schritt für Schritt vom leeren Rechner bis zur geprüften Sicherung in [ANLEITUNG.md](ANLEITUNG.md).
+
 Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür baut er auf dem Rechner per DKMS das Kernelmodul `synosnap`. Das Repository enthält die geänderten Modulquellen und ein Build-Skript, das Synologys Original-Installer damit neu packt. Der Original-Installer selbst liegt nicht im Repository.
 
 ## Unterstützte Dateisysteme
@@ -108,6 +110,8 @@ Alle Änderungen mit Fundstellen, das Versionsschema und der Abgleich mit dem Up
 
 ## Bauen
 
+Die Abschnitte „Bauen“ und „Installieren und aktualisieren“ sind die Kurzfassung. Den ganzen Weg mit Prüfungen und erwarteten Ausgaben beschreibt die [Anleitung](ANLEITUNG.md).
+
 Voraussetzungen: Linux mit `dpkg-deb`, `tar`, `gzip` und `sha256sum`; `makeself` ist optional.
 
 1. Den Original-Installer 3.2.4-5568 für Linux (x64, deb) aus dem [Synology-Archiv](https://archive.synology.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568) laden und das Zip entpacken. Darin liegt `install.run`.
@@ -188,6 +192,7 @@ build-tools/
 .gitlab-ci.yml              Kompiliertest in GitLab
 .github/workflows/          Kompiliertest im GitHub-Spiegel
 LICENSE                     GPL v2
+ANLEITUNG.md                Schritt für Schritt von null bis zur geprüften Sicherung
 FORK.md                     Herkunft, Abweichungen, Versionen, Upstream-Abgleich
 TODO.md                     offene Aufgaben
 changelog.md                Änderungen
