@@ -33,6 +33,7 @@ MODULE_VERSION(ELASTIO_SNAP_VERSION);
 
 /*********************************REDEFINED FUNCTIONS*******************************/
 
+#include <linux/crc32.h>
 #include <linux/delay.h>
 #include <linux/fiemap.h>
 #include <linux/version.h>
@@ -308,6 +309,13 @@ static struct gendisk *elastio_snap_blk_alloc_disk(void)
 #ifndef REQ_FLUSH
 #define REQ_FLUSH (1 << BIO_RW_BARRIER)
 #endif
+
+//REQ_PREFLUSH replaced REQ_FLUSH in the bio flags in the kernel 4.8
+#ifndef REQ_PREFLUSH
+#define REQ_PREFLUSH REQ_FLUSH
+#endif
+
+#define ELASTIO_SNAP_REQ_PREFLUSH_FUA (REQ_PREFLUSH | REQ_FUA)
 
 //if these don't exist they are not supported
 #ifndef REQ_SECURE
@@ -959,24 +967,25 @@ static void bio_free_pages(struct bio *bio){
 #define bio_last_sector(bio) (bio_sector(bio) + (bio_size(bio) / SECTOR_SIZE))
 
 /*
- * Passthrough (re-entry) detection.
+ * Passthrough detection.
  *
- * When snap_mrf_thread submits a bio via sd_orig_mrf, blk_mq_submit_bio can
- * split the bio internally and resubmit the tail through submit_bio_noacct,
- * which re-enters our installed fops->submit_bio (tracing_mrf). We must
- * recognise that re-entry and skip COW tracking — otherwise the tail would
- * be double-tracked.
+ * Two kinds of bios reach tracing_mrf() that must not be traced:
  *
- * Older versions of this module marked the bio with a private bit in
- * bio->bi_opf (ELASTIO_SNAP_PASSTHROUGH). That approach is unsafe: kernel
- * bi_opf flag bits are a tight and growing resource (e.g. kernel 6.17 added
- * REQ_P2PDMA at bit 28, previously used by this module). Setting such a bit
- * on ordinary pages caused NVMe to return BLK_STS_INVAL, which in turn made
- * ext4 fail the unwritten -> written extent conversion and corrupted files.
+ * 1. Bios snap_mrf_thread submits via sd_orig_mrf. blk_mq_submit_bio() can
+ *    split them and resubmit the rest through submit_bio_noacct(), which
+ *    re-enters fops->submit_bio (tracing_mrf). This runs synchronously on the
+ *    submitting task, so `current == dev->sd_mrf_thread` identifies them.
  *
- * Instead we detect re-entry by comparing `current` against
- * dev->sd_mrf_thread. Re-entry from blk_mq split/resubmit runs synchronously
- * on the submitting task, so this is both sufficient and cheap.
+ * 2. The writes file_write_block() makes to the extents of the cow file or
+ *    the journal while the volume is unmounted. They do not come from
+ *    sd_mrf_thread, and their pages carry no mapping by which they could be
+ *    recognised. dev->sd_direct_bio points to the one currently in flight.
+ *
+ * Synology marks both with a private bit (28) in bio->bi_opf. The kernel uses
+ * that bit itself: it is REQ_P2PDMA in 6.17 and 6.18 and REQ_NOUNMAP in 6.16
+ * and from 6.19 on. Set on ordinary pages, REQ_P2PDMA makes NVMe return
+ * BLK_STS_INVAL, which corrupted files on ext4. In the other direction, a
+ * foreign bio carrying the bit would go untraced.
  */
 
 #define ELASTIO_SNAP_DEFAULT_SNAP_DEVICES 24
@@ -992,6 +1001,7 @@ static unsigned long elastio_snap_cow_ext_buf_size = sizeof(struct fiemap_extent
 static unsigned long elastio_snap_cow_max_memory_default = (300 * 1024 * 1024);
 static unsigned int elastio_snap_cow_fallocate_percentage_default = 10;
 static unsigned int elastio_snap_max_snap_devices = ELASTIO_SNAP_DEFAULT_SNAP_DEVICES;
+static unsigned int elastio_snap_journal_size_kb = 8192;
 static int elastio_snap_debug = 0;
 
 module_param_named(may_hook_syscalls, elastio_snap_may_hook_syscalls, int, S_IRUGO);
@@ -1008,6 +1018,9 @@ MODULE_PARM_DESC(cow_fallocate_percentage_default, "default space allocated to t
 
 module_param_named(max_snap_devices, elastio_snap_max_snap_devices, uint, S_IRUGO);
 MODULE_PARM_DESC(max_snap_devices, "maximum number of tracers available");
+
+module_param_named(journal_size_kb, elastio_snap_journal_size_kb, uint, 0);
+MODULE_PARM_DESC(journal_size_kb, "size of the dormant window journal file (in kibibytes, 64 to 8192)");
 
 module_param_named(debug, elastio_snap_debug, int, S_IRUGO | S_IWUSR);
 MODULE_PARM_DESC(debug, "enables debug logging");
@@ -1108,6 +1121,85 @@ struct cow_manager{
 	struct snap_device *dev;
 };
 
+/* While the volume is unmounted the cow file is out of reach: fallocate() left
+ * it as unwritten extents, and anything written to an unwritten extent behind
+ * the filesystem's back is discarded at the next mount -- silently, after the
+ * bio has reported success. So the dormant window's records go into a journal
+ * file beside the cow file instead. Its size is fixed regardless of the volume
+ * size, and journal_create() writes every page of it through the filesystem
+ * once, which is what converts its extents from unwritten to written and is the
+ * entire reason a file this small can do the job the cow file cannot.
+ *
+ * The layout is a run of meta pages followed by one data slot per remaining
+ * page. A meta page holds a header and an array of pairs; snapshot mode spends
+ * one data slot per pair (the block's original contents), while incremental mode
+ * records a range and spends none.
+ *
+ * The MAX_ macros below are the 8 MiB ceiling and exist only to size
+ * meta_pages[] at compile time -- that array cannot be made dynamic cheaply.
+ * The journal_size_kb parameter resolves the geometry a journal actually uses,
+ * which is never larger than the ceiling; see journal_resolve_geometry().
+ */
+#define JOURNAL_SUFFIX ".journal"
+#define JOURNAL_MAX_BYTES (8 * 1024 * 1024)
+#define JOURNAL_MIN_KB 64u
+#define JOURNAL_MAX_TOTAL_PAGES (JOURNAL_MAX_BYTES / PAGE_SIZE)
+/* one meta page per 256 pages of journal, but never fewer than one -- at 64 KiB
+ * pages that ratio rounds to zero. Spelled as a ternary rather than with max()
+ * so that it stays a constant expression: meta_pages[] below is sized with it,
+ * and max() is a statement expression on the older kernels this still builds for
+ */
+#define JOURNAL_MAX_META_PAGES ((JOURNAL_MAX_TOTAL_PAGES / 256 > 1u)? (unsigned int)(JOURNAL_MAX_TOTAL_PAGES / 256) : 1u)
+
+#define JOURNAL_MAGIC 0x4A524E4Cu   /* "JRNL" */
+#define JOURNAL_LATCH_MAGIC 0x4A524D47u   /* "JRMG" */
+#define JOURNAL_MODE_SNAP 1
+#define JOURNAL_MODE_INC 2
+
+struct journal_meta_hdr{
+	uint32_t magic; //JOURNAL_MAGIC; all zeros means an empty page
+	uint32_t crc; //crc32_le over the whole page, this field taken as zero
+	uint16_t size; //number of valid pairs on this page
+	uint8_t mode; //JOURNAL_MODE_SNAP / JOURNAL_MODE_INC
+	uint8_t pad; //must be zero
+	uint32_t latch; //merge-attempt latch, only meaningful on page 0
+}; //exactly 16 bytes
+
+struct journal_pair{
+	uint64_t start; //origin cow block number
+	union{
+		uint64_t end; //JOURNAL_MODE_INC: end of the range, exclusive
+		uint64_t slot; //JOURNAL_MODE_SNAP: logical page index of the data, not a physical block
+	};
+}; //exactly 16 bytes
+
+#define JOURNAL_PAIRS_PER_META ((PAGE_SIZE - sizeof(struct journal_meta_hdr)) / sizeof(struct journal_pair))
+
+struct cow_journal{
+	struct file *filp; //only open while the volume is mounted
+	struct fiemap_extent *ext; //resolved on the way into the window, the only route to the file while dormant
+	unsigned int ext_cnt;
+	struct page *meta_pages[JOURNAL_MAX_META_PAGES]; //sized by the ceiling, only meta_pages_used of them in play
+	unsigned int total_pages; //pages in the journal file, meta and data together
+	unsigned int meta_pages_used; //meta pages this journal actually uses
+	unsigned int cur_meta; //the meta page currently being filled
+	unsigned int next_slot; //next free data slot, as a logical page index
+	uint8_t mode;
+};
+
+//the file is exactly as long as the geometry resolved for this journal
+#define journal_bytes(j) ((uint64_t)(j)->total_pages * PAGE_SIZE)
+
+/* the journal object is defined with the cow manager but implemented after
+ * cow_write_current(), which the merge has to go through. These are the ones
+ * whose call sites come first
+ */
+static int journal_create(struct snap_device *dev, const char *cow_path);
+static int journal_open(struct snap_device *dev, const char *cow_path);
+static int journal_arm(struct snap_device *dev);
+static int journal_replay(struct snap_device *dev);
+static void journal_destroy(struct snap_device *dev);
+
 struct snap_device{
 	unsigned int sd_minor; //minor number of the snapshot
 	unsigned long sd_state; //current state of the snapshot
@@ -1129,10 +1221,12 @@ struct snap_device{
 	struct bdev_container sd_bdev_container;
 	char *sd_bdev_path; //base device file path
 	struct cow_manager *sd_cow; //cow manager
+	struct mutex sd_cow_mutex; //serializes cow manager access between the cow thread and the state transitions
 	char *sd_cow_path; //cow file path
 	struct inode *sd_cow_inode; //cow file inode
 	struct fiemap_extent *sd_cow_extents; //cow file extents
 	unsigned int sd_cow_ext_cnt; //cow file extents count
+	struct cow_journal *sd_journal; //where the dormant window's records go
 #ifdef USE_BDOPS_SUBMIT_BIO
 	struct block_device_operations *sd_orig_ops; //block device's original operations sructure with the submit bio function
 	struct tracing_ops *sd_tracing_ops; //block device's operations sructure, copy of the original one,
@@ -1143,6 +1237,7 @@ struct snap_device{
 	struct task_struct *sd_cow_thread; //thread for handling file read/writes
 	struct bio_queue sd_cow_bios; //list of outstanding cow bios
 	struct task_struct *sd_mrf_thread; //thread for handling file read/writes
+	struct bio *sd_direct_bio; //our own write from file_write_block() currently in flight, written under sd_cow_mutex
 	struct bio_queue sd_orig_bios; //list of outstanding original bios
 	struct sset_queue sd_pending_ssets; //list of outstanding sector sets
 #ifndef HAVE_BIOSET_INIT
@@ -1665,7 +1760,7 @@ static int dentry_get_relative_pathname(struct dentry *dentry, char **buf, int *
 		goto error;
 	}
 
-	strncpy(final_buf, pathname, len);
+	memcpy(final_buf, pathname, len); //len includes the terminator; strncpy() is gone since kernel 7.3
 	free_page((unsigned long)page_buf);
 
 	*buf = final_buf;
@@ -1710,7 +1805,7 @@ static int path_get_absolute_pathname(const struct path *path, char **buf, int *
 		goto error;
 	}
 
-	strncpy(final_buf, pathname, len);
+	memcpy(final_buf, pathname, len); //len includes the terminator; strncpy() is gone since kernel 7.3
 	free_page((unsigned long)page_buf);
 
 	*buf = final_buf;
@@ -1786,9 +1881,9 @@ static int pathname_concat(const char *pathname1, const char *pathname2, char **
 	}
 	full_pathname[pathname1_len + need_leading_slash + pathname2_len] = '\0';
 
-	strncpy(full_pathname, pathname1, pathname1_len);
+	memcpy(full_pathname, pathname1, pathname1_len);
 	if(need_leading_slash) full_pathname[pathname1_len] = '/';
-	strncpy(full_pathname + pathname1_len + need_leading_slash, pathname2, pathname2_len);
+	memcpy(full_pathname + pathname1_len + need_leading_slash, pathname2, pathname2_len);
 
 	*path_out = full_pathname;
 	return 0;
@@ -1838,19 +1933,19 @@ error:
 
 #define SECTOR_INVALID ~(u64)0
 
-static sector_t sector_by_offset(struct snap_device *dev, size_t offset)
+static sector_t sector_by_offset(struct fiemap_extent *ext, unsigned int cnt, size_t offset)
 {
 	unsigned int i;
-	struct fiemap_extent *extent = dev->sd_cow_extents;
-	for (i = 0; i < dev->sd_cow_ext_cnt; i++) {
-		if (offset >= extent[i].fe_logical && offset < extent[i].fe_logical + extent[i].fe_length)
-			return (extent[i].fe_physical + (offset - extent[i].fe_logical)) >> 9;
+	for (i = 0; i < cnt; i++) {
+		if (offset >= ext[i].fe_logical && offset < ext[i].fe_logical + ext[i].fe_length)
+			return (ext[i].fe_physical + (offset - ext[i].fe_logical)) >> 9;
 	}
 
 	return SECTOR_INVALID;
 }
 
-static int file_write_block(struct snap_device *dev, void *block, size_t offset, size_t len)
+static int file_write_block(struct snap_device *dev, struct fiemap_extent *ext, unsigned int cnt,
+		void *block, size_t offset, size_t len, unsigned int bio_flags)
 {
 	int ret;
 	int bytes;
@@ -1872,7 +1967,7 @@ static int file_write_block(struct snap_device *dev, void *block, size_t offset,
 	WARN_ON(len > SECTORS_PER_BLOCK);
 
 write_bio:
-	start_sect = sector_by_offset(dev, offset);
+	start_sect = sector_by_offset(ext, cnt, offset);
 	if (start_sect == SECTOR_INVALID) {
 		LOG_WARN("Possible write IO to the end of file (offset=%lu)", offset);
 		ret = -EFAULT;
@@ -1891,7 +1986,7 @@ write_bio:
 	}
 
 	elastio_snap_bio_set_dev(new_bio, bdev);
-	elastio_snap_set_bio_ops(new_bio, REQ_OP_WRITE, 0);
+	elastio_snap_set_bio_ops(new_bio, REQ_OP_WRITE, bio_flags);
 	bio_sector(new_bio) = start_sect;
 	bio_idx(new_bio) = 0;
 
@@ -1913,7 +2008,7 @@ write_bio:
 		sectors_processed++;
 		iterations_done++;
 	} while (sectors_processed < len &&
-			sector_by_offset(dev, offset) == start_sect + iterations_done);
+			sector_by_offset(ext, cnt, offset) == start_sect + iterations_done);
 
 	kunmap(pg);
 
@@ -1926,16 +2021,21 @@ write_bio:
 		goto out;
 	}
 
-	if (dev->sd_cow_inode)
-		pg->mapping = dev->sd_cow_inode->i_mapping;
-
+	/* keep tracing_mrf() from tracing the writes we make to the cow file
+	 * ourselves. Marking the page with the cow file's mapping would do the
+	 * same, but the inode is gone once the volume has been unmounted.
+	 * tracing_mrf() compares the bio itself and not the submitting thread,
+	 * because device mapper may resubmit it from a worker. The callers are
+	 * serialized by sd_cow_mutex, so there is only one such bio at a time.
+	 */
+	WRITE_ONCE(dev->sd_direct_bio, new_bio);
 	ret = elastio_snap_submit_bio_wait(new_bio);
+	WRITE_ONCE(dev->sd_direct_bio, NULL);
 	if (ret) {
 		LOG_ERROR(ret, "submit_bio_wait() error!");
 		goto out;
 	}
 
-	pg->mapping = NULL;
 	bio_free_pages(new_bio);
 	bio_put(new_bio);
 	new_bio = NULL;
@@ -1945,7 +2045,6 @@ write_bio:
 
 out:
 	if (new_bio) {
-		pg->mapping = NULL;
 		bio_free_pages(new_bio);
 		bio_put(new_bio);
 	}
@@ -1953,7 +2052,8 @@ out:
 	return ret;
 }
 
-static int file_read_block(struct snap_device *dev, void *buf, size_t offset, size_t len)
+static int file_read_block(struct snap_device *dev, struct fiemap_extent *ext, unsigned int cnt,
+		void *buf, size_t offset, size_t len)
 {
 	int ret;
 	int bytes;
@@ -1981,7 +2081,7 @@ static int file_read_block(struct snap_device *dev, void *buf, size_t offset, si
 	WARN_ON(len > SECTORS_PER_BLOCK);
 
 read_bio:
-	start_sect = sector_by_offset(dev, offset);
+	start_sect = sector_by_offset(ext, cnt, offset);
 	if (start_sect == SECTOR_INVALID) {
 		LOG_WARN("Possible read IO to the end of file (offset=%lu)", offset);
 		ret = -EFAULT;
@@ -2021,7 +2121,7 @@ read_bio:
 		sectors_processed++;
 		iterations_done++;
 	} while (sectors_processed < len &&
-			sector_by_offset(dev, offset) == start_sect + iterations_done);
+			sector_by_offset(ext, cnt, offset) == start_sect + iterations_done);
 
 	bytes_to_read = iterations_done * SECTOR_SIZE;
 	bytes = bio_add_page(new_bio, pg, bytes_to_read, 0);
@@ -2031,9 +2131,6 @@ read_bio:
 		ret = -EFAULT;
 		goto out;
 	}
-
-	if (dev->sd_cow_inode)
-		pg->mapping = dev->sd_cow_inode->i_mapping;
 
 	ret = elastio_snap_submit_bio_wait(new_bio);
 	if (ret) {
@@ -2056,7 +2153,6 @@ read_bio:
 			break;
 		}
 
-	pg->mapping = NULL;
 	bio_free_pages(new_bio);
 	bio_put(new_bio);
 	new_bio = NULL;
@@ -2066,7 +2162,6 @@ read_bio:
 
 out:
 	if (new_bio) {
-		pg->mapping = NULL;
 		bio_free_pages(new_bio);
 		bio_put(new_bio);
 	}
@@ -2096,7 +2191,7 @@ static inline ssize_t elastio_snap_kernel_read(struct cow_manager *cm, void *buf
 		WARN_ON(count % SECTOR_SIZE != 0 || count < SECTOR_SIZE);
 		LOG_DEBUG("DIO: reading %lu sectors...", count / SECTOR_SIZE);
 
-		ret = file_read_block(cm->dev, buf, *pos, count / SECTOR_SIZE);
+		ret = file_read_block(cm->dev, cm->dev->sd_cow_extents, cm->dev->sd_cow_ext_cnt, buf, *pos, count / SECTOR_SIZE);
 		if (!ret) ret = count;
 
 		return ret;
@@ -2126,7 +2221,7 @@ static inline ssize_t elastio_snap_kernel_write(struct cow_manager *cm, void *bu
 		WARN_ON(count % SECTOR_SIZE != 0 || count < SECTOR_SIZE);
 		LOG_DEBUG("DIO: writing %lu sectors...", count / SECTOR_SIZE);
 
-		ret = file_write_block(cm->dev, buf, *pos, count / SECTOR_SIZE);
+		ret = file_write_block(cm->dev, cm->dev->sd_cow_extents, cm->dev->sd_cow_ext_cnt, buf, *pos, count / SECTOR_SIZE, 0);
 		if (!ret) ret = count;
 
 		return ret;
@@ -2459,63 +2554,7 @@ static int __cow_write_section(struct cow_manager *cm, unsigned long sect_idx){
 	return 0;
 }
 
-static int __cow_file_extents_zero_fill_ahead(struct cow_manager *cm)
-{
-	int ret;
-	char *buf, *page;
-	uint64_t write_max = COW_BLOCK_SIZE * 1024;
-	uint64_t curr_size = cm->curr_pos * COW_BLOCK_SIZE;
-	uint64_t write_ahead = min(cm->file_max - curr_size, write_max);
-	uint64_t remaining;
-
-	buf = kmalloc(write_ahead, GFP_KERNEL);
-	if (!buf) {
-		remaining = write_ahead;
-		/* falls back when error allocating a 4MB contiguous buffer with kmalloc.
-		* Instead allocate a single zeroed page and write in PAGE_SIZE chunks.
-		* This avoids high-order allocation failures under memory fragmentation.
-		*/
-		page = (char *)get_zeroed_page(GFP_KERNEL);
-		if (!page) {
-			ret = -ENOMEM;
-			LOG_ERROR(ret, "error allocating zeroed page for write-ahead");
-			return ret;
-		}
-
-		while (remaining != 0) {
-			uint64_t chunk = min((uint64_t)PAGE_SIZE, remaining);
-
-			ret = file_write(cm, page, curr_size, chunk);
-			if (ret < 0) {
-				free_page((unsigned long)page);
-				LOG_ERROR(ret, "error writing zero page during write-ahead");
-				return ret;
-			}
-
-			remaining -= chunk;
-			curr_size += chunk;
-			cond_resched();
-		}
-		free_page((unsigned long)page);
-		return 0;
-	}
-
-	/* This covers the case when the module is removed in the dormant state.
-	 * In such a case, the direct write to the COW file takes place to write
-	 * the rest of bio requests which have not been processed yet. However,
-	 * it may (and likely will) happen that the COW file extents, which is
-	 * being used for the direct write, aren't initialized by the FS. Hence,
-	 * if we simply write there, there's no chance this data will be available
-	 * at the next volume mount. To make this possible, we write some data
-	 * ahead to ensure the extent is valid during the direct write operation
-	 */
-	ret = file_write(cm, buf, curr_size, write_ahead);
-	kfree(buf);
-
-	return ret;
-}
-
-static int __cow_sync_and_free_sections(struct cow_manager *cm, unsigned long thresh, bool fill_ahead){
+static int __cow_sync_and_free_sections(struct cow_manager *cm, unsigned long thresh){
 	int ret;
 	unsigned long i;
 
@@ -2530,11 +2569,6 @@ static int __cow_sync_and_free_sections(struct cow_manager *cm, unsigned long th
 			__cow_free_section(cm, i);
 		}
 		cm->sects[i].usage = 0;
-	}
-
-	if (fill_ahead && __cow_file_extents_zero_fill_ahead(cm)) {
-		LOG_ERROR(-EIO, "couldn't prepare cow file extents, data may be corrupted");
-		return -EIO;
 	}
 
 	return 0;
@@ -2567,7 +2601,7 @@ static int __cow_cleanup_mappings(struct cow_manager *cm){
 	}
 
 	//deallocate sections of the cm with less usage than the median
-	ret = __cow_sync_and_free_sections(cm, thresh, false);
+	ret = __cow_sync_and_free_sections(cm, thresh);
 	if(ret){
 		LOG_ERROR(ret, "error cleaning cow manager mappings");
 		return ret;
@@ -2578,17 +2612,23 @@ static int __cow_cleanup_mappings(struct cow_manager *cm){
 
 static int __cow_write_header(struct cow_manager *cm, int is_clean){
 	int ret;
+	uint32_t new_flags;
 	struct cow_header *ch = kzalloc(COW_HEADER_SIZE, GFP_KERNEL);
 	if (!ch) {
 		LOG_ERROR(-ENOMEM, "allocation failed");
 		return -ENOMEM;
 	}
 
-	if(is_clean) cm->flags |= (1 << COW_CLEAN);
-	else cm->flags &= ~(1 << COW_CLEAN);
+	/* the in-memory flags are only updated once the write has landed. Doing it
+	 * the other way round leaves them claiming a state the file never reached
+	 * when file_write() fails, and every later COW_CLEAN test then reads a flag
+	 * the cow file on disk does not agree with.
+	 */
+	if(is_clean) new_flags = cm->flags | (1 << COW_CLEAN);
+	else new_flags = cm->flags & ~(1 << COW_CLEAN);
 
 	ch->magic = COW_MAGIC;
-	ch->flags = cm->flags;
+	ch->flags = new_flags;
 	ch->fpos = cm->curr_pos;
 	ch->fsize = cm->file_max;
 	ch->seqid = cm->seqid;
@@ -2602,6 +2642,8 @@ static int __cow_write_header(struct cow_manager *cm, int is_clean){
 		kfree(ch);
 		return ret;
 	}
+
+	cm->flags = new_flags;
 
 	kfree(ch);
 	return 0;
@@ -2690,7 +2732,7 @@ static void cow_free(struct cow_manager *cm){
 static int cow_sync_and_free(struct cow_manager *cm){
 	int ret;
 
-	ret = __cow_sync_and_free_sections(cm, 0, false);
+	ret = __cow_sync_and_free_sections(cm, 0);
 	if(ret) goto error;
 
 	ret = __cow_close_header(cm);
@@ -2787,7 +2829,7 @@ static unsigned long elastio_snap_get_unmapped_area(struct file *file, unsigned 
 #endif
 }
 
-static int elastio_snap_get_cow_file_extents(struct snap_device *dev, struct file *filp)
+static int elastio_snap_get_file_extents(struct file *filp, struct fiemap_extent **ext_out, unsigned int *cnt_out)
 {
 	int ret;
 	struct fiemap_extent_info fiemap_info;
@@ -2892,15 +2934,15 @@ static int elastio_snap_get_cow_file_extents(struct snap_device *dev, struct fil
 				fiemap_info.fi_extents_mapped, fiemap_info.fi_extents_max);
 
 		if (!ret && fiemap_info.fi_extents_mapped > 0) {
-			if (dev->sd_cow_extents) kfree(dev->sd_cow_extents);
+			if (*ext_out) kfree(*ext_out);
 			fiemap_mapped_extents_size = fiemap_info.fi_extents_mapped * sizeof(struct fiemap_extent);
-			dev->sd_cow_extents = kmalloc(fiemap_mapped_extents_size, GFP_KERNEL);
-			if (dev->sd_cow_extents) {
-				ret = copy_from_user(dev->sd_cow_extents, cow_ext_buf, fiemap_mapped_extents_size);
+			*ext_out = kmalloc(fiemap_mapped_extents_size, GFP_KERNEL);
+			if (*ext_out) {
+				ret = copy_from_user(*ext_out, cow_ext_buf, fiemap_mapped_extents_size);
 				if (!ret) {
-					dev->sd_cow_ext_cnt = fiemap_info.fi_extents_mapped;
-					WARN(dev->sd_cow_ext_cnt == max_num_extents, "max num of extents read, increase cow_ext_buf_size");
-					extent = dev->sd_cow_extents;
+					*cnt_out = fiemap_info.fi_extents_mapped;
+					WARN(*cnt_out == max_num_extents, "max num of extents read, increase cow_ext_buf_size");
+					extent = *ext_out;
 					for (i_ext = 0; i_ext < fiemap_info.fi_extents_mapped; ++i_ext, ++extent) {
 						LOG_DEBUG("   cow file extent: log 0x%llx, phy 0x%llx, len %llu", extent->fe_logical, extent->fe_physical, extent->fe_length);
 					}
@@ -2921,16 +2963,36 @@ out:
 	return ret;
 }
 
+static int elastio_snap_get_cow_file_extents(struct snap_device *dev, struct file *filp)
+{
+	return elastio_snap_get_file_extents(filp, &dev->sd_cow_extents, &dev->sd_cow_ext_cnt);
+}
+
 static int cow_sync_and_close(struct cow_manager *cm){
 	int ret;
 
-	ret = __cow_sync_and_free_sections(cm, 0, true);
+	ret = __cow_sync_and_free_sections(cm, 0);
 	if(ret) goto error;
 
 	ret = __cow_close_header(cm);
 	if(ret) goto error;
 
+	/* the sections and the header above went out through vfs_write(), which only
+	 * dirties page cache. Everything that consumes the cow file from here on
+	 * reads the media and not this mapping -- the extents resolved below, the
+	 * dormant window's bios, and cow_reopen()'s invalidate_mapping_pages() --
+	 * so the file has to be on the media before the window opens, not whenever
+	 * writeback next gets around to it
+	 */
+	ret = vfs_fsync(cm->filp, 0);
+	if(ret) goto error;
+
 	ret = elastio_snap_get_cow_file_extents(cm->dev, cm->filp);
+	if(ret) goto error;
+
+	//the journal's extents have to be resolved from the same process context,
+	//and this is the last point at which the filesystem is still mounted
+	ret = journal_arm(cm->dev);
 	if(ret) goto error;
 
 	if(cm->filp) file_close(cm->filp);
@@ -2953,14 +3015,40 @@ static int cow_reopen(struct cow_manager *cm, const char *pathname){
 
 	cm->dev->sd_cow_inode = cm->filp->f_inode;
 
+	/* Everything written during the dormant window went through the file's
+	 * extents as bios, which bypasses the page cache. Unmounting the volume
+	 * discards that cache, but a read-only remount -- which is what a shutdown
+	 * does to the root filesystem -- does not: it still holds the contents from
+	 * before the window. Reading the header back through it would silently roll
+	 * the cow file back to its pre-dormant state, losing every block recorded
+	 * while dormant and rewinding curr_pos so the data area gets overwritten.
+	 *
+	 * The pages are clean here -- cow_sync_and_close() flushed them and the
+	 * filesystem was read-only throughout -- so dropping them is safe and
+	 * forces the next read to come from the disk we actually wrote.
+	 */
+	invalidate_mapping_pages(cm->filp->f_inode->i_mapping, 0, -1);
+
 	LOG_DEBUG("opening cow header");
 	ret = __cow_open_header(cm, (cm->flags & (1 << COW_INDEX_ONLY)), 0);
+	if(ret) goto error;
+
+	//the window that just ended is still only in the journal. This is the first
+	//point at which both files are reachable through the filesystem again, which
+	//is what the merge needs
+	ret = journal_open(cm->dev, pathname);
+	if(ret) goto error;
+
+	ret = journal_replay(cm->dev);
 	if(ret) goto error;
 
 	return 0;
 
 error:
 	LOG_ERROR(ret, "error reopening cow manager");
+	//the journal file has to go with it, or it keeps the volume busy until the
+	//tracer is torn down
+	journal_destroy(cm->dev);
 	if(cm->filp) file_close(cm->filp);
 	cm->filp = NULL;
 
@@ -2974,6 +3062,7 @@ static unsigned long __cow_calculate_allowed_sects(unsigned long cache_size, uns
 
 static int cow_reload(struct snap_device *dev, const char *path, uint64_t elements, unsigned long sect_size, unsigned long cache_size, int index_only, struct cow_manager **cm_out){
 	int ret;
+	unsigned long i;
 	struct cow_manager *cm;
 
 	LOG_DEBUG("allocating cow manager");
@@ -2997,6 +3086,12 @@ static int cow_reload(struct snap_device *dev, const char *path, uint64_t elemen
 	dev->sd_cow_inode = cm->filp->f_inode;
 	cm->dev = dev;
 
+	/* same reason as in cow_reopen(): if the volume was only remounted
+	 * read-only rather than unmounted, the page cache still holds what the
+	 * file looked like before the dormant window and would roll it back.
+	 */
+	invalidate_mapping_pages(cm->filp->f_inode->i_mapping, 0, -1);
+
 	ret = __cow_open_header(cm, index_only, 1);
 	if(ret) goto error;
 
@@ -3013,11 +3108,32 @@ static int cow_reload(struct snap_device *dev, const char *path, uint64_t elemen
 		}
 	}
 
+	// The mapping array is already on disk -- kzalloc/vzalloc leaves has_data at 0,
+	// which would make __cow_write_mapping() take the __cow_alloc_section(.., zero=1)
+	// branch on the first write to a section and start from an empty section instead
+	// of loading what is on file. __cow_write_section() then writes the whole section
+	// back, discarding every mapping recorded before this reload.
+	for(i = 0; i < cm->total_sects; i++){
+		cm->sects[i].has_data = 1;
+	}
+
 	*cm_out = cm;
+
+	//the sections have to exist before the merge can write mappings into them,
+	//so this is the earliest point the journal can be replayed. It has to come
+	//after *cm_out, which is where dev->sd_cow gets the manager the merge works
+	//through
+	ret = journal_open(dev, path);
+	if(ret) goto error;
+
+	ret = journal_replay(dev);
+	if(ret) goto error;
+
 	return 0;
 
 error:
 	LOG_ERROR(ret, "error during cow manager initialization");
+	journal_destroy(dev);
 	if(cm->filp) file_close(cm->filp);
 
 	if(cm->sects){
@@ -3116,6 +3232,13 @@ static int cow_init(struct snap_device *dev, const char *path, uint64_t elements
 
 	*cm_out = cm;
 
+	//takes the place of zero-filling the whole cow index, which cost one write
+	//per 4 KiB of index -- 32 GiB of them on a 16 TB volume, on every transition
+	//to snapshot mode, and was only ever there to make the dormant window's
+	//writes stick. The journal is a fixed 8 MiB instead
+	ret = journal_create(dev, path);
+	if(ret) goto error;
+
 	LOG_DEBUG("writing cow header");
 	ret = __cow_write_header_dirty(cm);
 	if(ret) goto error;
@@ -3151,6 +3274,22 @@ static int cow_read_mapping(struct cow_manager *cm, uint64_t pos, uint64_t *out)
 	int ret;
 	uint64_t sect_idx = pos;
 	unsigned long sect_pos = do_div(sect_idx, cm->sect_size);
+
+	/* a failed active->dormant transition frees the sections from under the cow
+	 * thread, which is now kept alive across the window. A worker that had
+	 * already passed its own fail state check before the transition took
+	 * sd_cow_mutex arrives here anyway, so refuse the work rather than
+	 * dereferencing NULL.
+	 */
+	if(!cm->sects) return -EINVAL;
+
+	/* the section array is sized from the device as it is now, while pos comes
+	 * from a bio or from a journal record written when the device may have been
+	 * larger. Indexing past the end here is a heap access, so refuse instead.
+	 * journal_replay() checks the same bound itself, where it can say which
+	 * record was out of range; this is the backstop.
+	 */
+	if(sect_idx >= cm->total_sects) return -EINVAL;
 
 	cm->sects[sect_idx].usage++;
 
@@ -3193,6 +3332,13 @@ static int __cow_write_mapping(struct cow_manager *cm, uint64_t pos, uint64_t va
 	int ret;
 	uint64_t sect_idx = pos;
 	unsigned long sect_pos = do_div(sect_idx, cm->sect_size);
+
+	//same as in cow_read_mapping(): the sections may be gone if the
+	//active->dormant transition failed while this worker was in flight
+	if(!cm->sects) return -EINVAL;
+
+	//and the same bound: an out-of-range pos would be a heap write
+	if(sect_idx >= cm->total_sects) return -EINVAL;
 
 	cm->sects[sect_idx].usage++;
 
@@ -3300,6 +3446,1228 @@ static int cow_write_current(struct cow_manager *cm, uint64_t block, void *buf){
 
 error:
 	LOG_ERROR(ret, "error writing cow data and mapping");
+	return ret;
+}
+
+/*****************************DORMANT JOURNAL*****************************/
+
+/* Everything below implements the journal declared with the cow manager. It
+ * sits here because the merge has to apply its records through
+ * cow_write_current() and cow_write_filler_mapping(), which are defined just
+ * above: going straight at the index and the data area instead would bypass the
+ * "first mapping wins" guard and turn a chain that crosses a dormant window
+ * from first-wins into last-wins, with nothing anywhere reporting it.
+ */
+
+static char *journal_path_alloc(const char *cow_path){
+	char *path;
+	size_t len = strlen(cow_path) + strlen(JOURNAL_SUFFIX) + 1;
+
+	path = kzalloc(len, GFP_KERNEL);
+	if(!path) return NULL;
+
+	snprintf(path, len, "%s%s", cow_path, JOURNAL_SUFFIX);
+	return path;
+}
+
+static void journal_free(struct cow_journal *j){
+	unsigned int i;
+
+	//the ceiling, not the resolved geometry: this also runs from journal_alloc()'s
+	//error path, and kzalloc left every entry it did not reach at NULL
+	for(i = 0; i < JOURNAL_MAX_META_PAGES; i++){
+		if(j->meta_pages[i]) __free_page(j->meta_pages[i]);
+	}
+
+	if(j->ext) kfree(j->ext);
+	kfree(j);
+}
+
+/* Work out the geometry this journal will use, once, at allocation.
+ *
+ * journal_size_kb only ever shrinks it: meta_pages[] is sized by the 8 MiB
+ * ceiling and cannot grow, so a caller asking for more gets the ceiling and a
+ * warning. The result is stored on the object and read from there everywhere
+ * else -- the parameter is writable, and re-deriving it at each use would let it
+ * change under a live tracer, leaving the merge looking at a different number of
+ * meta pages than the window wrote.
+ */
+static void journal_resolve_geometry(struct cow_journal *j){
+	unsigned long bytes;
+	unsigned int kb = elastio_snap_journal_size_kb;
+
+	if(kb > JOURNAL_MAX_BYTES / 1024){
+		LOG_WARN("journal_size_kb=%u is more than the %u KiB the journal can address, using %u KiB",
+				kb, (unsigned int)(JOURNAL_MAX_BYTES / 1024), (unsigned int)(JOURNAL_MAX_BYTES / 1024));
+		kb = JOURNAL_MAX_BYTES / 1024;
+	}else if(kb < JOURNAL_MIN_KB){
+		LOG_WARN("journal_size_kb=%u is below the %u KiB floor, using %u KiB", kb,
+				(unsigned int)JOURNAL_MIN_KB, (unsigned int)JOURNAL_MIN_KB);
+		kb = JOURNAL_MIN_KB;
+	}
+
+	bytes = ALIGN((unsigned long)kb * 1024, PAGE_SIZE);
+	if(bytes > JOURNAL_MAX_BYTES) bytes = JOURNAL_MAX_BYTES;
+
+	//one meta page is the minimum, and it needs at least one data slot behind it
+	//or snapshot mode has nowhere at all to put a block. Only reachable where
+	//PAGE_SIZE is 64 KiB, which the floor is smaller than
+	if(bytes < 2 * PAGE_SIZE) bytes = 2 * PAGE_SIZE;
+
+	j->total_pages = (unsigned int)(bytes / PAGE_SIZE);
+	//the same one-meta-page-per-256 split as before, never fewer than one
+	j->meta_pages_used = (j->total_pages / 256 > 1u)? j->total_pages / 256 : 1u;
+	if(j->meta_pages_used > JOURNAL_MAX_META_PAGES) j->meta_pages_used = JOURNAL_MAX_META_PAGES;
+}
+
+static struct cow_journal *journal_alloc(void){
+	unsigned int i;
+	struct cow_journal *j;
+
+	j = kzalloc(sizeof(struct cow_journal), GFP_KERNEL);
+	if(!j) return NULL;
+
+	journal_resolve_geometry(j);
+
+	/* the whole ceiling, not just meta_pages_used: journal_arm() and
+	 * journal_reset() clear every page the array can hold so that shrinking
+	 * journal_size_kb cannot leave a live page outside the new geometry, and
+	 * they need a buffer for each of them
+	 */
+	for(i = 0; i < JOURNAL_MAX_META_PAGES; i++){
+		j->meta_pages[i] = alloc_page(GFP_KERNEL | __GFP_ZERO);
+		if(!j->meta_pages[i]){
+			journal_free(j);
+			return NULL;
+		}
+	}
+
+	j->cur_meta = 0;
+	j->next_slot = j->meta_pages_used;
+
+	return j;
+}
+
+static void journal_destroy(struct snap_device *dev){
+	struct cow_journal *j = dev->sd_journal;
+
+	if(!j) return;
+
+	LOG_DEBUG("destroying the dormant journal");
+
+	//nothing to unlink while the volume is unmounted; the next journal_create()
+	//opens the same path with O_TRUNC and rebuilds it from scratch
+	if(j->filp) file_unlink_and_close_force(j->filp);
+
+	journal_free(j);
+	dev->sd_journal = NULL;
+}
+
+/* The journal is read and written through the filesystem everywhere except
+ * inside the dormant window: at creation time, when the meta pages are read
+ * back on the way in, and during the merge. All of those happen with the volume
+ * mounted, which is the only reason the extents never need converting for a
+ * read.
+ */
+static int journal_file_read(struct cow_journal *j, void *buf, loff_t offset, size_t len){
+	ssize_t ret;
+	loff_t pos = offset;
+
+	if(!j->filp) return -EBADF;
+
+#ifndef HAVE_KERNEL_READ_PPOS
+	//#if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
+	{
+		mm_segment_t old_fs;
+
+		old_fs = get_fs();
+		set_fs(get_ds());
+		ret = vfs_read(j->filp, (char __user *)buf, len, &pos);
+		set_fs(old_fs);
+	}
+#else
+	ret = kernel_read(j->filp, buf, len, &pos);
+#endif
+
+	if(ret < 0){
+		LOG_ERROR((int)ret, "error reading the journal file at %llu, %lu bytes", (unsigned long long)offset, (unsigned long)len);
+		return (int)ret;
+	}else if((size_t)ret != len){
+		LOG_ERROR(-EIO, "short read of the journal file at %llu: %lu of %lu bytes", (unsigned long long)offset, (unsigned long)ret, (unsigned long)len);
+		return -EIO;
+	}
+
+	return 0;
+}
+
+static int journal_file_write(struct cow_journal *j, void *buf, loff_t offset, size_t len){
+	ssize_t ret;
+	loff_t pos = offset;
+
+	if(!j->filp) return -EBADF;
+
+#ifndef HAVE_KERNEL_WRITE_PPOS
+	//#if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
+	{
+		mm_segment_t old_fs;
+
+		old_fs = get_fs();
+		set_fs(get_ds());
+		ret = vfs_write(j->filp, (__force const char __user *)buf, len, &pos);
+		set_fs(old_fs);
+	}
+#else
+	ret = kernel_write(j->filp, buf, len, &pos);
+#endif
+
+	if(ret < 0){
+		LOG_ERROR((int)ret, "error writing the journal file at %llu, %lu bytes", (unsigned long long)offset, (unsigned long)len);
+		return (int)ret;
+	}else if((size_t)ret != len){
+		LOG_ERROR(-EIO, "short write of the journal file at %llu: %lu of %lu bytes", (unsigned long long)offset, (unsigned long)ret, (unsigned long)len);
+		return -EIO;
+	}
+
+	return 0;
+}
+
+/* One checksum per meta page, covering the whole page with the crc field itself
+ * taken as zero. A page is one bio and one atomic unit, so per-record checksums
+ * would buy nothing: the record count lives in the header, and a header that
+ * cannot be trusted makes the count meaningless too.
+ *
+ * crc32_le() rather than crc32c(): CONFIG_CRC32 is built in on every distro
+ * kernel, while CONFIG_LIBCRC32C is frequently a separate module and drags in
+ * the crypto API, which is a dependency a module that has to load on arbitrary
+ * kernels should not take on. The seed is ~0 and the result is stored as it
+ * comes back, with no final inversion -- tests/dormant_helpers.py mirrors
+ * exactly that.
+ */
+static uint32_t journal_page_crc(void *addr){
+	uint32_t crc, saved;
+	struct journal_meta_hdr *hdr = addr;
+
+	saved = hdr->crc;
+	hdr->crc = 0;
+	crc = crc32_le(~0u, (unsigned char const *)addr, PAGE_SIZE);
+	hdr->crc = saved;
+
+	return crc;
+}
+
+static struct journal_pair *journal_pairs_of(struct journal_meta_hdr *hdr){
+	return (struct journal_pair *)((char *)hdr + sizeof(struct journal_meta_hdr));
+}
+
+/* The meta page an append should go into, moving on to the next one as each
+ * fills up. NULL means the journal is out of room, which is the caller's cue to
+ * fail: the alternative is to keep accepting writes it cannot record.
+ *
+ * The page's index goes back with it. The caller has to write that exact page
+ * and nothing else, and reading the cursor a second time to work out which one
+ * it was would be a second source of truth for the same answer.
+ */
+static struct journal_meta_hdr *journal_meta_for_append(struct cow_journal *j, unsigned int *idx_out){
+	struct journal_meta_hdr *hdr;
+
+	while(j->cur_meta < j->meta_pages_used){
+		hdr = page_address(j->meta_pages[j->cur_meta]);
+		if(hdr->size < JOURNAL_PAIRS_PER_META){
+			*idx_out = j->cur_meta;
+			return hdr;
+		}
+		j->cur_meta++;
+	}
+
+	return NULL;
+}
+
+/* Put one meta page on the media. This is where a record becomes durable, and
+ * the rule is the whole of it: when an append returns 0, its record is on the
+ * media and the data slot the record points at was waited on before the record
+ * was made.
+ *
+ * REQ_PREFLUSH | REQ_FUA, synchronously. file_write_block() submits through
+ * submit_bio_wait(), so the CPU is not touching the page while the transfer is
+ * in flight -- waiting is what fixes the old code's race with itself, not
+ * writing less often. A whole page goes down for one record, which is the price
+ * of that rule; the alternative was holding records in this thread's memory
+ * across a window that may end in a power cut.
+ */
+static int journal_meta_flush(struct snap_device *dev, unsigned int idx){
+	struct cow_journal *j = dev->sd_journal;
+	struct journal_meta_hdr *hdr = page_address(j->meta_pages[idx]);
+
+	hdr->crc = journal_page_crc(hdr);
+
+	return file_write_block(dev, j->ext, j->ext_cnt, hdr, (size_t)idx * PAGE_SIZE,
+			PAGE_SIZE / SECTOR_SIZE, ELASTIO_SNAP_REQ_PREFLUSH_FUA);
+}
+
+/* Per-page validation, each page judged entirely on its own so that one
+ * unusable page costs only the records on it. The old code scanned until it met
+ * a page that did not look right and then abandoned everything after it, and
+ * returned success while doing so.
+ *
+ * A page of zeros has the wrong magic, which is how an unused page and a merged
+ * journal both read as empty -- the format gets that for free from the fact that
+ * clearing the journal means writing zeros.
+ */
+static bool journal_meta_is_live(struct cow_journal *j, unsigned int idx){
+	uint32_t computed;
+	struct journal_meta_hdr *hdr = page_address(j->meta_pages[idx]);
+
+	if(hdr->magic != JOURNAL_MAGIC) return false;
+
+	computed = journal_page_crc(hdr);
+	if(hdr->crc != computed){
+		LOG_WARN("journal meta page %u crc mismatch (0x%08x on file, 0x%08x computed), skipping the page", idx, hdr->crc, computed);
+		return false;
+	}
+
+	if(hdr->size > JOURNAL_PAIRS_PER_META){
+		LOG_WARN("journal meta page %u claims %u records, more than the %u it can hold, skipping the page", idx, (unsigned int)hdr->size, (unsigned int)JOURNAL_PAIRS_PER_META);
+		return false;
+	}
+
+	if(hdr->mode != JOURNAL_MODE_SNAP && hdr->mode != JOURNAL_MODE_INC){
+		LOG_WARN("journal meta page %u has mode %u, which is neither snapshot nor incremental, skipping the page", idx, (unsigned int)hdr->mode);
+		return false;
+	}
+
+	return true;
+}
+
+/* Zero the whole meta area, in memory and on the media, and make it durable.
+ * This is both the last step of a completed merge and the way a journal that
+ * cannot be trusted is thrown away.
+ */
+static int journal_reset(struct snap_device *dev){
+	int ret;
+	unsigned int i;
+	void *addr;
+	struct cow_journal *j = dev->sd_journal;
+
+	if(!j || !j->filp) return 0;
+
+	/* the ceiling rather than meta_pages_used, and bounded by the file so the
+	 * write stays inside it. Clearing pages this geometry does not use costs at
+	 * most a handful of writes on a path that fsyncs anyway, and it means a
+	 * journal shrunk by journal_size_kb cannot leave a live page sitting above
+	 * the new geometry for some later, larger geometry to replay
+	 */
+	for(i = 0; i < JOURNAL_MAX_META_PAGES && i < j->total_pages; i++){
+		addr = page_address(j->meta_pages[i]);
+		memset(addr, 0, PAGE_SIZE);
+
+		ret = journal_file_write(j, addr, (loff_t)i * PAGE_SIZE, PAGE_SIZE);
+		if(ret) return ret;
+	}
+
+	j->cur_meta = 0;
+	j->next_slot = j->meta_pages_used;
+
+	return vfs_fsync(j->filp, 0);
+}
+
+static int journal_create(struct snap_device *dev, const char *cow_path){
+	int ret;
+	uint64_t off;
+	char *path = NULL;
+	char *zero = NULL;
+	struct cow_journal *j = NULL;
+
+	//a cow file is only ever created for a brand new chain, so anything still
+	//hanging around belongs to the chain being replaced
+	if(dev->sd_journal) journal_destroy(dev);
+
+	j = journal_alloc();
+	if(!j){
+		ret = -ENOMEM;
+		LOG_ERROR(ret, "error allocating the dormant journal");
+		goto error;
+	}
+
+	path = journal_path_alloc(cow_path);
+	if(!path){
+		ret = -ENOMEM;
+		LOG_ERROR(ret, "error building the journal file path");
+		goto error;
+	}
+
+	LOG_DEBUG("creating journal file '%s' (%llu bytes, %u meta + %u data pages)", path, journal_bytes(j),
+			j->meta_pages_used, j->total_pages - j->meta_pages_used);
+	ret = file_open(path, O_CREAT | O_TRUNC, &j->filp);
+	if(ret) goto error;
+
+	/* real_fallocate() rather than file_allocate(): the latter falls back on
+	 * writing zeros through cm->filp, which is the cow file and not this one, so
+	 * on a filesystem without fallocate it would zero the cow file's header and
+	 * index. The fallback is redundant here anyway -- the loop below writes
+	 * every page regardless, which both sizes the file and does the job
+	 * fallocate cannot.
+	 */
+	ret = real_fallocate(j->filp, 0, journal_bytes(j));
+	if(ret && ret != -EOPNOTSUPP){
+		LOG_ERROR(ret, "error preallocating the journal file");
+		goto error;
+	}
+
+	/* fallocate() hands back unwritten extents, and a write to an unwritten
+	 * extent made behind the filesystem's back is thrown away at the next mount
+	 * -- after the bio reported success. Writing every page through the
+	 * filesystem once is what converts them, and it is the whole reason the
+	 * journal is a fixed size instead of proportional to the volume: this loop
+	 * would be 32 GiB on a 16 TB volume if it covered the cow index.
+	 */
+	zero = (char *)get_zeroed_page(GFP_KERNEL);
+	if(!zero){
+		ret = -ENOMEM;
+		LOG_ERROR(ret, "error allocating zeroed page for the journal fill");
+		goto error;
+	}
+
+	for(off = 0; off < journal_bytes(j); off += PAGE_SIZE){
+		ret = journal_file_write(j, zero, (loff_t)off, PAGE_SIZE);
+		if(ret) goto error;
+		cond_resched();
+	}
+
+	ret = vfs_fsync(j->filp, 0);
+	if(ret){
+		LOG_ERROR(ret, "error syncing the journal file");
+		goto error;
+	}
+
+	ret = elastio_snap_get_file_extents(j->filp, &j->ext, &j->ext_cnt);
+	if(ret){
+		LOG_ERROR(ret, "error resolving the journal file extents");
+		goto error;
+	}
+
+	free_page((unsigned long)zero);
+	kfree(path);
+
+	dev->sd_journal = j;
+
+	return 0;
+
+error:
+	LOG_ERROR(ret, "error creating the dormant journal");
+	if(zero) free_page((unsigned long)zero);
+	if(path) kfree(path);
+	if(j){
+		if(j->filp) file_unlink_and_close(j->filp);
+		journal_free(j);
+	}
+
+	return ret;
+}
+
+/* Called on both mount paths, once the cow file is open again. The meta pages
+ * are read back here rather than in journal_replay() so that the merge works off
+ * memory and the read itself goes through the filesystem, which is mounted on
+ * this path -- so unlike the writes made inside the window, nothing needs the
+ * extents and nothing needs converting.
+ *
+ * A journal that is absent, or whose length does not match the geometry, does
+ * not fail the mount: it is rebuilt here and the window is all that is lost. On
+ * the range of distros and kernels this runs on, a systematic false positive
+ * there would put customers into a permanent full-backup loop, which is worse
+ * than losing one window.
+ *
+ * A journal file that is present and cannot be read back is the other case: its
+ * records were already acknowledged to the cow thread during the window, so an
+ * unmerged window leaves the next increment short of changed blocks and nothing
+ * outside dmesg says so. Those failures are returned, which leaves ACTIVE unset
+ * on the dormant path and UNVERIFIED set on the reload path -- either one sends
+ * the agent to a full backup. The extents call below is the one exception, and
+ * says why where it gives up.
+ */
+static int journal_open(struct snap_device *dev, const char *cow_path){
+	int ret;
+	unsigned int i;
+	bool allocated = false;
+	char *path = NULL;
+	struct cow_journal *j = dev->sd_journal;
+
+	path = journal_path_alloc(cow_path);
+	if(!path){
+		ret = -ENOMEM;
+		LOG_ERROR(ret, "error building the journal file path");
+		return ret;
+	}
+
+	//set on the way out of a dormant window, unset when a chain is reloaded from
+	//scratch after a reboot
+	if(!j){
+		j = journal_alloc();
+		if(!j){
+			ret = -ENOMEM;
+			LOG_ERROR(ret, "error allocating the dormant journal");
+			kfree(path);
+			return ret;
+		}
+		allocated = true;
+	}
+
+	ret = file_open(path, 0, &j->filp);
+	if(ret == -ENOENT){
+		/* the ordinary state of a cow file made by a build that predates the
+		 * journal, so it is a LOG_DEBUG and not a warning -- warning on the
+		 * normal upgrade path only teaches people to ignore warnings.
+		 *
+		 * There is no window to merge, but there will be one to record at the
+		 * next shutdown, and this is a mount path with the filesystem up, so the
+		 * journal is built here and now. Leaving it absent instead would cost
+		 * every in-place upgrade exactly one full backup on the next umount --
+		 * a full backup handed out systematically rather than for a real fault,
+		 * which is the one thing losing the journal is never allowed to do.
+		 */
+		LOG_DEBUG("no journal file '%s', creating one for the next window", path);
+		goto rebuild;
+	}
+	if(ret){
+		/* only a missing file may rebuild. Every other errno leaves a journal
+		 * file that may still hold the last window's records, and rebuild:
+		 * opens that same path O_CREAT | O_TRUNC, which would truncate them
+		 * away.
+		 */
+		LOG_ERROR(ret, "error opening the journal file '%s', so the last dormant window cannot be merged", path);
+		goto out;
+	}
+
+	/* the same stale page cache cow_reopen() has to deal with: an unmount
+	 * discards it, but a read-only remount -- what a shutdown does to the root
+	 * filesystem -- keeps the pages from before the window, and the meta pages
+	 * are read back through it just below
+	 */
+	invalidate_mapping_pages(j->filp->f_inode->i_mapping, 0, -1);
+
+	/* The geometry is not recorded on the media, so the file's length is the only
+	 * witness to the geometry that wrote it. A journal written at one
+	 * journal_size_kb and opened at a smaller one would have live meta pages
+	 * above the range this geometry even looks at, and a later open back at the
+	 * original size would replay them into whatever cow file exists by then --
+	 * an earlier window's journal replayed into a later, different cow file,
+	 * restoring blocks from the wrong generation, reached by another road.
+	 *
+	 * A length that does not match condemns the file as a whole, exactly as a
+	 * set latch does: nothing on it can be placed in a geometry, so no part of
+	 * it is worth salvaging. It is rebuilt at the size in force now.
+	 */
+	if((uint64_t)i_size_read(j->filp->f_inode) != journal_bytes(j)){
+		LOG_DEBUG("journal file '%s' is %llu bytes but this geometry is %llu, discarding it and rebuilding",
+				path, (unsigned long long)i_size_read(j->filp->f_inode), journal_bytes(j));
+		goto rebuild;
+	}
+
+	ret = elastio_snap_get_file_extents(j->filp, &j->ext, &j->ext_cnt);
+	if(ret){
+		LOG_WARN("journal extents could not be resolved (%d), the last window cannot be merged", ret);
+		goto give_up;
+	}
+
+	for(i = 0; i < j->meta_pages_used; i++){
+		ret = journal_file_read(j, page_address(j->meta_pages[i]), (loff_t)i * PAGE_SIZE, PAGE_SIZE);
+		if(ret){
+			/* the file was there and its length matched the geometry, so the
+			 * records are presumably still on it -- the read is what failed, and
+			 * what the page held is simply unknown. An unmerged window leaves the
+			 * next increment short of the blocks these records name, with nothing
+			 * but dmesg to say so, so this fails the activation instead.
+			 */
+			LOG_ERROR(ret, "journal meta page %u could not be read, so the last dormant window cannot be merged", i);
+			goto out;
+		}
+	}
+
+	j->cur_meta = 0;
+	j->next_slot = j->meta_pages_used;
+
+	kfree(path);
+	dev->sd_journal = j;
+
+	return 0;
+
+rebuild:
+	kfree(path);
+	if(j->filp){
+		file_close(j->filp);
+		j->filp = NULL;
+	}
+	if(!allocated) dev->sd_journal = NULL;
+	journal_free(j);
+
+	/* a failure here may not be made worse than the state it replaces: no
+	 * journal is precisely where we already were, so it neither fails the
+	 * activation nor raises the fail state. The next window then degrades,
+	 * which is the honest answer when a journal genuinely cannot be made.
+	 * journal_arm() deliberately has no such fallback -- it runs on the way out,
+	 * where a half-built journal is worse than none
+	 */
+	ret = journal_create(dev, cow_path);
+	if(ret){
+		LOG_DEBUG("could not create a journal on the mount path (%d), the next dormant window will not be recorded", ret);
+		ret = 0;
+	}
+
+	return ret;
+
+give_up:
+	//unlike the failures that jump straight to out:, an unresolvable set of
+	//extents does not fail the activation -- that call runs on every mount and
+	//is left as it was
+	ret = 0;
+
+out:
+	kfree(path);
+	if(j->filp){
+		file_close(j->filp);
+		j->filp = NULL;
+	}
+	if(!allocated) dev->sd_journal = NULL;
+	journal_free(j);
+
+	return ret;
+}
+
+/* Called from cow_sync_and_close(), the last point on the way into the window at
+ * which the filesystem is still mounted -- and the only kind of context that can
+ * resolve the extents, since elastio_snap_get_file_extents() needs task->mm and
+ * the cow thread will never have it.
+ */
+static int journal_arm(struct snap_device *dev){
+	int ret;
+	unsigned int i;
+	void *addr;
+	struct journal_meta_hdr *hdr;
+	struct cow_journal *j = dev->sd_journal;
+
+	if(!j || !j->filp) return 0;
+
+	//the ceiling, for the same reason journal_reset() uses it: nothing may be
+	//left live above the geometry this window is about to write
+	for(i = 0; i < JOURNAL_MAX_META_PAGES && i < j->total_pages; i++){
+		addr = page_address(j->meta_pages[i]);
+		hdr = addr;
+
+		/* the merge that ended the previous window zeroed this area, and a mount
+		 * always precedes a window, so a page with anything on it means our own
+		 * replay or discard did not finish the job. It is cleared either way --
+		 * leaving stale records for this window to append alongside is how a
+		 * previous window's block image ends up in the cow file as this
+		 * snapshot's original contents -- but it may not pass in silence
+		 */
+		ret = journal_file_read(j, addr, (loff_t)i * PAGE_SIZE, PAGE_SIZE);
+		if(ret) goto degrade;
+
+		if(hdr->magic){
+			LOG_WARN("journal meta page %u still holds %u records on the way into the dormant window, clearing it", i, (unsigned int)hdr->size);
+		}
+
+		memset(addr, 0, PAGE_SIZE);
+
+		ret = journal_file_write(j, addr, (loff_t)i * PAGE_SIZE, PAGE_SIZE);
+		if(ret) goto degrade;
+	}
+
+	/* the empty journal has to be on the media before the window opens. With the
+	 * zeroing still in the page cache, losing power mid-window leaves the disk
+	 * holding the stale records alongside the ones the window wrote with bios,
+	 * and the next merge applies the mixture
+	 */
+	ret = vfs_fsync(j->filp, 0);
+	if(ret) goto degrade;
+
+	j->cur_meta = 0;
+	j->next_slot = j->meta_pages_used;
+	j->mode = (test_bit(SNAPSHOT, &dev->sd_state))? JOURNAL_MODE_SNAP : JOURNAL_MODE_INC;
+
+	/* the previous window's extents are dropped first on purpose:
+	 * elastio_snap_get_file_extents() leaves what it was given alone when the
+	 * fiemap comes back empty, and it reports no error for that, so keeping them
+	 * would mean writing this window through last window's addresses. Coming out
+	 * of here with none is safe -- the appends refuse -- while coming out with
+	 * the wrong ones would write over whatever now lives at them
+	 */
+	if(j->ext){
+		kfree(j->ext);
+		j->ext = NULL;
+	}
+	j->ext_cnt = 0;
+
+	ret = elastio_snap_get_file_extents(j->filp, &j->ext, &j->ext_cnt);
+	if(!ret && (!j->ext || !j->ext_cnt)) ret = -ENODATA;
+	if(ret) goto degrade;
+
+	/* the journal lives on the volume being unmounted, so it can no more stay
+	 * open than the cow file can. Everything this window records goes through
+	 * the extents resolved above
+	 */
+	file_close(j->filp);
+	j->filp = NULL;
+
+	return 0;
+
+degrade:
+	/* a journal that cannot be prepared costs the window, not the chain: the
+	 * appends that follow fail with no extents to write to, the tracer goes into
+	 * the fail state, and the check at the top of __tracer_dormant_to_active()
+	 * leaves ACTIVE unset so the agent starts a full backup. Failing the
+	 * transition into the window instead would take down a cow file that is
+	 * perfectly fine
+	 */
+	LOG_WARN("the dormant journal could not be armed (%d), this window will not be recorded", ret);
+	if(j->ext){
+		kfree(j->ext);
+		j->ext = NULL;
+	}
+	j->ext_cnt = 0;
+	file_close(j->filp);
+	j->filp = NULL;
+
+	return 0;
+}
+
+/* Does this window already hold a record for this block, anywhere?
+ *
+ * Every meta page the window has put records on, and not just the record last
+ * made. The pages it has not reached were zeroed by journal_arm(), so their
+ * magic drops them at the first test; the pairs on a page above hdr->size are
+ * likewise ours and unwritten.
+ *
+ * The scan is the whole point rather than an optimisation. What is being folded
+ * here is the split bios of one write, and they do not come back in the order
+ * they were split: arrival order measured on kernel 6.8 + xfs interleaves the
+ * blocks of different writes (24, 30, 25, 31, 32, 26, ...), so the record to
+ * beat is very often not the last one. Checking only the last one folded almost
+ * nothing on that kernel -- four to seven records for every distinct block,
+ * depending on how far the window got, a journal that filled up mid-window and
+ * an -ENOMEM the window did not deserve.
+ *
+ * Cost is a linear walk of at most meta_pages_used * JOURNAL_PAIRS_PER_META
+ * uint64 comparisons in RAM, weighed against the synchronous
+ * REQ_PREFLUSH | REQ_FUA page write that a record it saves would cost. An index
+ * over the records would buy nothing measurable and would be a second source of
+ * truth for what the pages already say.
+ */
+static bool journal_snap_recorded(struct cow_journal *j, uint64_t block){
+	unsigned int i, k;
+	struct journal_pair *pairs;
+	struct journal_meta_hdr *hdr;
+
+	for(i = 0; i < j->meta_pages_used; i++){
+		hdr = page_address(j->meta_pages[i]);
+		if(hdr->magic != JOURNAL_MAGIC || hdr->mode != JOURNAL_MODE_SNAP) continue;
+
+		pairs = journal_pairs_of(hdr);
+		for(k = 0; k < hdr->size; k++){
+			//in snapshot mode the second word of a pair is a data slot, not an
+			//end, so start is the whole of what identifies a record
+			if(pairs[k].start == block) return true;
+		}
+	}
+
+	return false;
+}
+
+/* One block's original contents. The data page goes down first and is waited
+ * on, then the record is made, then the record goes down too -- and only then
+ * does this return 0.
+ *
+ * The other order is the defect this replaces: with the record persisted before
+ * the page it points at, power loss in between leaves the merge reading the
+ * zeros journal_create() wrote and copying them into the cow file as the
+ * block's original contents. Neither the record nor the merge can tell.
+ *
+ * A block this window has already recorded is not recorded again. That is not
+ * thrift: the tracer holds the base device open across the unmount, so the bdev
+ * keeps whatever soft blocksize the filesystem left behind -- xfs leaves it at
+ * 512 -- and one 4 KiB write then arrives as eight bios. Snapshot mode rounds
+ * each of them out to a whole cow block and reads it, so the second and later
+ * reads can already see part of the write that is landing. Recording those would
+ * put a post-overwrite image of the block in the journal.
+ */
+static int journal_append_snap(struct snap_device *dev, uint64_t block, void *buf){
+	int ret;
+	uint64_t slot;
+	unsigned int meta_idx;
+	struct journal_pair *pairs;
+	struct journal_meta_hdr *hdr;
+	struct cow_journal *j = dev->sd_journal;
+
+	if(!j || !j->ext || !j->ext_cnt){
+		LOG_ERROR(-EINVAL, "no journal to record the dormant window in");
+		return -EINVAL;
+	}
+
+	/* Ahead of the two room checks below rather than after them: a block this
+	 * window has already recorded needs neither a meta record nor a data slot,
+	 * so a journal with no room left is not a reason to fail its later bios.
+	 *
+	 * A block genuinely re-written later in the window is dropped here too, and
+	 * that is what snapshot mode wants: the journal holds pre-window contents,
+	 * so the record already on the media is the earliest image of the block and
+	 * the only one worth keeping. The old code recorded the later ones and let
+	 * journal_replay() throw them away through cow_write_current()'s
+	 * block_mapping guard, which reached the same answer and spent a data slot
+	 * on every one of them.
+	 */
+	if(journal_snap_recorded(j, block)) return 0;
+
+	hdr = journal_meta_for_append(j, &meta_idx);
+	if(!hdr){
+		/* -ENOMEM rather than the more accurate -ENOSPC: the committed
+		 * write-limit tests and the implementation this is ported from both
+		 * spell that errno out, and accuracy buys nothing here because
+		 * libsynosnap decides on the state bits and never reads info.error.
+		 *
+		 * snap_cancel() is a separate signal from the fail state, not an
+		 * alternative to it: it is what makes readers of the snapshot get
+		 * -EFBIG instead of contents the cow file cannot actually produce,
+		 * while the fail state is what leaves ACTIVE unset so the agent starts
+		 * a full backup. The old code reached the same cancel through the
+		 * write-ahead window check in __cow_write_data(), which nothing calls
+		 * while dormant any more.
+		 */
+		if(dev->sd_cow) snap_cancel(dev->sd_cow);
+		ret = -ENOMEM;
+		LOG_ERROR(ret, "the journal is out of meta records for block %llu, the rest of this window cannot be recorded", (unsigned long long)block);
+		return ret;
+	}
+
+	pairs = journal_pairs_of(hdr);
+
+	if(j->next_slot >= j->total_pages){
+		//same two signals as above
+		if(dev->sd_cow) snap_cancel(dev->sd_cow);
+		ret = -ENOMEM;
+		LOG_ERROR(ret, "the journal is out of data slots for block %llu, the rest of this window cannot be recorded", (unsigned long long)block);
+		return ret;
+	}
+	slot = j->next_slot;
+
+	ret = file_write_block(dev, j->ext, j->ext_cnt, buf, (size_t)(slot * PAGE_SIZE), SECTORS_PER_BLOCK, 0);
+	if(ret){
+		LOG_ERROR(ret, "error writing journal data slot %llu", (unsigned long long)slot);
+		return ret;
+	}
+
+	pairs[hdr->size].start = block;
+	//a logical page index, not a physical block: the file moving under us then
+	//only changes the arithmetic instead of writing over somebody else's data
+	pairs[hdr->size].slot = slot;
+	hdr->size++;
+	hdr->magic = JOURNAL_MAGIC;
+	hdr->mode = JOURNAL_MODE_SNAP;
+
+	j->mode = JOURNAL_MODE_SNAP;
+	j->next_slot++;
+
+	/* no rollback if this fails. The record stays in the RAM page, which is
+	 * harmless and self-healing: the page carries all of its records, so the next
+	 * append that does land rewrites this one along with its own. The error sets
+	 * the fail state and the window degrades, which is the honest answer
+	 */
+	ret = journal_meta_flush(dev, meta_idx);
+	if(ret){
+		LOG_ERROR(ret, "error writing journal meta page %u for block %llu", meta_idx, (unsigned long long)block);
+		return ret;
+	}
+
+	return 0;
+}
+
+/* Fold an incremental range into a record this window has already made, if any
+ * of them can take it. 1 means the range is recorded and on the media and the
+ * caller has nothing left to do, 0 means it needs a record of its own, and
+ * negative is the errno of a flush that did not land.
+ *
+ * All the used meta pages, not just the last record, for the arrival-order
+ * reason journal_snap_recorded() sets out: the split bios of one write come
+ * back interleaved with those of other writes on kernel 6.8, so the record a
+ * range belongs to is very often not the one last made.
+ *
+ * Only touching or overlapping ranges are merged. Bridging a gap between two
+ * ranges is never allowed, however tempting the record it would save: it would
+ * mark blocks as changed that were never written, and the set of blocks the
+ * merge replays has to be exactly the set that was.
+ *
+ * Widening can leave two records overlapping, which costs nothing at replay
+ * time -- journal_replay() hands every block of every incremental record to
+ * cow_write_filler_mapping(), so a block named twice is marked once.
+ */
+static int journal_inc_fold(struct snap_device *dev, uint64_t start, uint64_t end){
+	int ret;
+	unsigned int i, k;
+	struct journal_pair *pairs;
+	struct journal_meta_hdr *hdr;
+	struct cow_journal *j = dev->sd_journal;
+
+	/* covered by some record beats widening some record, so the whole window is
+	 * searched for a cover before any widen is considered: a record that already
+	 * says everything this range has to say costs nothing at all, while a widen
+	 * costs a synchronous write of the page it lives on
+	 */
+	for(i = 0; i < j->meta_pages_used; i++){
+		hdr = page_address(j->meta_pages[i]);
+		if(hdr->magic != JOURNAL_MAGIC || hdr->mode != JOURNAL_MODE_INC) continue;
+
+		pairs = journal_pairs_of(hdr);
+		for(k = 0; k < hdr->size; k++){
+			if(start >= pairs[k].start && end <= pairs[k].end) return 1;
+		}
+	}
+
+	for(i = 0; i < j->meta_pages_used; i++){
+		hdr = page_address(j->meta_pages[i]);
+		if(hdr->magic != JOURNAL_MAGIC || hdr->mode != JOURNAL_MODE_INC) continue;
+
+		pairs = journal_pairs_of(hdr);
+		for(k = 0; k < hdr->size; k++){
+			/* end is exclusive, so start == pairs[k].end still touches and
+			 * end == pairs[k].start does too; anything further apart leaves a
+			 * gap and is left alone. The pass above ruled out a cover, so at
+			 * least one of the two edges below moves
+			 */
+			if(start > pairs[k].end || end < pairs[k].start) continue;
+
+			if(start < pairs[k].start) pairs[k].start = start;
+			if(end > pairs[k].end) pairs[k].end = end;
+
+			/* the widened record has to be durable before this reports the
+			 * range recorded, the same rule an appended one obeys -- and it is
+			 * this page that has to go down, which is not in general the page an
+			 * append would have used
+			 */
+			ret = journal_meta_flush(dev, i);
+			if(ret){
+				LOG_ERROR(ret, "error writing journal meta page %u for the widened range %llu..%llu", i,
+						(unsigned long long)pairs[k].start, (unsigned long long)pairs[k].end);
+				return ret;
+			}
+
+			return 1;
+		}
+	}
+
+	return 0;
+}
+
+/* An incremental range, which costs a record and no data slot at all.
+ *
+ * One record covers a whole range, but that is per logical write and not per
+ * bio, which is the assumption that has to be earned rather than assumed. The
+ * tracer holds the base device open across the unmount, so the bdev keeps the
+ * soft blocksize the filesystem left it at: ext4 raises it to the fs block size,
+ * xfs leaves it at 512. On xfs one 4 KiB write therefore arrives as eight
+ * separate ssets naming the same cow block, and recording each of them turned a
+ * 256-block test into 2041 records against a 2040-record journal.
+ *
+ * So the incoming range goes to journal_inc_fold() first, and only a range no
+ * record in the window can take gets one of its own.
+ */
+static int journal_append_inc(struct snap_device *dev, uint64_t start, uint64_t end){
+	int ret;
+	unsigned int meta_idx;
+	struct journal_pair *pairs;
+	struct journal_meta_hdr *hdr;
+	struct cow_journal *j = dev->sd_journal;
+
+	if(!j || !j->ext || !j->ext_cnt){
+		LOG_ERROR(-EINVAL, "no journal to record the dormant window in");
+		return -EINVAL;
+	}
+
+	//before the room check below, not after it: a range an existing record can
+	//take needs no record of its own, so a journal with no room left is not a
+	//reason to fail the later bios of a write it has already recorded
+	ret = journal_inc_fold(dev, start, end);
+	if(ret) return (ret > 0)? 0 : ret;
+
+	hdr = journal_meta_for_append(j, &meta_idx);
+	if(!hdr){
+		//as in journal_append_snap(): cancel the snapshot and report -ENOMEM,
+		//the errno the write-limit tests and the ported implementation expect
+		if(dev->sd_cow) snap_cancel(dev->sd_cow);
+		ret = -ENOMEM;
+		LOG_ERROR(ret, "the journal is out of meta records for range %llu..%llu, the rest of this window cannot be recorded",
+				(unsigned long long)start, (unsigned long long)end);
+		return ret;
+	}
+
+	pairs = journal_pairs_of(hdr);
+
+	pairs[hdr->size].start = start;
+	pairs[hdr->size].end = end;
+	hdr->size++;
+	hdr->magic = JOURNAL_MAGIC;
+	hdr->mode = JOURNAL_MODE_INC;
+
+	j->mode = JOURNAL_MODE_INC;
+
+	//as in journal_append_snap(): a failed write leaves the record in the RAM
+	//page for the next append to carry down, and returns the error
+	ret = journal_meta_flush(dev, meta_idx);
+	if(ret){
+		LOG_ERROR(ret, "error writing journal meta page %u for range %llu..%llu", meta_idx,
+				(unsigned long long)start, (unsigned long long)end);
+		return ret;
+	}
+
+	return 0;
+}
+
+/* Merge the window back into the cow file. Runs on the mount path, with both
+ * files reachable through the filesystem again.
+ *
+ * The order is load-bearing:
+ *
+ *   1. read the meta pages          -- done by journal_open()
+ *   2. latch set? discard the lot   -- a merge already started and did not finish
+ *   3. set the latch, fsync         -- must be durable before anything is merged
+ *   4. apply the records
+ *   5. flush sections, write the cow header, fsync the cow
+ *   6. zero the journal, fsync
+ *
+ * Step 5 before step 6 is the part that cannot be swapped. The other way round
+ * leaves a window in which the journal reads as already merged and the cow file
+ * holds none of it, which is silent loss. Losing power between 3 and 6 instead
+ * leaves the latch set, and the next mount throws the journal away: either the
+ * merge never reached the cow file, in which case the window is lost and that is
+ * accepted, or it did and was persisted by step 5, in which case discarding is
+ * both correct and free.
+ *
+ * The latch also removes any need for a generation number, and so for a change
+ * to struct cow_header: a journal is merged at most once in its life and is
+ * zeroed when it is.
+ */
+static int journal_replay(struct snap_device *dev){
+	int ret = 0;
+	uint64_t block, block_max;
+	unsigned int i, p;
+	unsigned int live_cnt = 0, stale_cnt = 0, applied = 0, dropped = 0;
+	bool live[JOURNAL_MAX_META_PAGES]; //indexed only up to meta_pages_used
+	char *buf = NULL;
+	struct journal_pair *pairs;
+	struct journal_meta_hdr *hdr, *phdr;
+	struct cow_journal *j = dev->sd_journal;
+	struct cow_manager *cm = dev->sd_cow;
+
+	if(!j || !j->filp) return 0;
+
+	if(!cm || !cm->sects){
+		LOG_WARN("no cow sections to merge the journal into, skipping the replay");
+		return 0;
+	}
+
+	/* Every field of a record is untrusted input: it came off the media, and the
+	 * crc only proves the page was written whole -- crc32_le is unkeyed, so it
+	 * says nothing about who wrote it or when. The block numbers in particular
+	 * have a mundane way of going out of range without anybody being malicious:
+	 * a journal outlives a SHRINK of the traced device, and total_sects is
+	 * recomputed from the device as it is now on every reload. An out-of-range
+	 * block reaching __cow_write_mapping() is a kernel heap write, made here
+	 * under both ioctl_mutex and sd_cow_mutex, so the bound is checked per
+	 * record where the offending record can actually be named.
+	 */
+	block_max = (uint64_t)cm->total_sects * cm->sect_size;
+
+	/* Step 1 was journal_open() reading every page back off the media. Judge them
+	 * all before anything else, each on its own so that one unusable page costs
+	 * only the records on it -- and so that page 0's verdict, which the latch
+	 * check below leans on, is reached exactly once rather than warned about
+	 * twice. A page that is not live but is not zeros either is one the merge
+	 * cannot use and still has to clear.
+	 */
+	for(i = 0; i < j->meta_pages_used; i++){
+		phdr = page_address(j->meta_pages[i]);
+
+		live[i] = journal_meta_is_live(j, i);
+		if(live[i]) live_cnt++;
+		else if(phdr->magic) stale_cnt++;
+	}
+
+	//step 2
+	hdr = page_address(j->meta_pages[0]);
+
+	/* The latch lives inside a crc-protected page, so a page 0 that does not
+	 * validate makes the latch unreadable -- and unreadable has to mean "assume
+	 * a merge was already attempted". Reading it as absent and merging on is the
+	 * one direction that can silently replay a window into a cow file that has
+	 * already had it, and nothing downstream can detect that.
+	 *
+	 * An all-zero page is the exception rather than a failure: that is the
+	 * format's definition of empty, and an empty page 0 carries a zero latch by
+	 * construction. A page 0 torn so badly that its magic reads as zero is
+	 * therefore still merged -- the only way to close that would be to put the
+	 * latch outside the checksummed area, which is an on-disk format change.
+	 */
+	if(hdr->magic && !live[0]){
+		LOG_WARN("journal meta page 0 does not validate, so the merge-attempt latch on it cannot be read -- treating it as set and discarding the whole journal");
+		goto discard;
+	}
+
+	if(hdr->latch){
+		LOG_WARN("journal carries a merge-attempt latch (0x%08x), discarding the whole journal", hdr->latch);
+		goto discard;
+	}
+
+	if(!live_cnt){
+		//nothing worth merging, but anything unusable still has to be cleared or
+		//the next mount reads the same rubbish again
+		if(!stale_cnt) return 0;
+
+		LOG_WARN("journal holds no usable meta page, discarding %u unusable one(s)", stale_cnt);
+		goto discard;
+	}
+
+	//step 3
+	hdr->latch = JOURNAL_LATCH_MAGIC;
+	if(hdr->magic == JOURNAL_MAGIC) hdr->crc = journal_page_crc(hdr);
+
+	ret = journal_file_write(j, hdr, 0, PAGE_SIZE);
+	if(!ret) ret = vfs_fsync(j->filp, 0);
+	if(ret){
+		/* live_cnt is non-zero by here, so the journal holds records that belong
+		 * in the cow file, and nothing has been written to that file yet -- there
+		 * is no partial merge to unwind.
+		 *
+		 * Going on without the latch is not merely untidy, because our own code
+		 * then destroys the evidence: the records stay on the journal, and
+		 * journal_arm() finds them on the way into the next window, reports them
+		 * as pages that still hold records and zeroes them. The window would be
+		 * lost silently and unrecoverably, with the only message about it
+		 * describing stale-page cleanup.
+		 */
+		LOG_ERROR(ret, "the journal's merge-attempt latch could not be persisted, so the last dormant window cannot be merged");
+		goto out;
+	}
+
+	buf = kzalloc(COW_BLOCK_SIZE, GFP_KERNEL);
+	if(!buf){
+		ret = -ENOMEM;
+		LOG_ERROR(ret, "error allocating the journal replay buffer");
+		return ret;
+	}
+
+	//step 4
+	for(p = 0; p < j->meta_pages_used; p++){
+		if(!live[p]) continue;
+
+		hdr = page_address(j->meta_pages[p]);
+		pairs = journal_pairs_of(hdr);
+
+		for(i = 0; i < hdr->size; i++){
+			if(hdr->mode == JOURNAL_MODE_INC){
+				//end is exclusive, so an empty or inverted range is nonsense, and
+				//end past the bound puts start there too since start < end
+				if(pairs[i].end <= pairs[i].start || pairs[i].end > block_max){
+					LOG_WARN("journal meta page %u record %u describes blocks %llu..%llu, which is not a range this volume has (%llu blocks), dropping it",
+							p, i, (unsigned long long)pairs[i].start, (unsigned long long)pairs[i].end,
+							(unsigned long long)block_max);
+					dropped++;
+					continue;
+				}
+
+				for(block = pairs[i].start; block < pairs[i].end; block++){
+					ret = cow_write_filler_mapping(cm, block);
+					if(ret) goto out;
+
+					//a legitimate range can cover a great many blocks, and this
+					//runs holding ioctl_mutex and sd_cow_mutex on the mount path
+					cond_resched();
+				}
+
+				applied++;
+				continue;
+			}
+
+			if(pairs[i].start >= block_max){
+				LOG_WARN("journal meta page %u record %u names block %llu, past the %llu this volume has, dropping it",
+						p, i, (unsigned long long)pairs[i].start, (unsigned long long)block_max);
+				dropped++;
+				continue;
+			}
+
+			if(pairs[i].slot < j->meta_pages_used || pairs[i].slot >= j->total_pages){
+				LOG_WARN("journal meta page %u record %u names data slot %llu, which is not in the file, dropping it",
+						p, i, (unsigned long long)pairs[i].slot);
+				dropped++;
+				continue;
+			}
+
+			ret = journal_file_read(j, buf, (loff_t)(pairs[i].slot * PAGE_SIZE), COW_BLOCK_SIZE);
+			if(ret){
+				LOG_WARN("journal data slot %llu could not be read (%d), dropping the block it held",
+						(unsigned long long)pairs[i].slot, ret);
+				dropped++;
+				ret = 0;
+				continue;
+			}
+
+			/* through cow_write_current() so that its block_mapping guard is the
+			 * one that decides: a block already copied out before the window
+			 * keeps the contents it had at the snapshot point. Writing the index
+			 * and the data area from here would look like an obvious
+			 * optimization and would quietly turn the chain into last-wins
+			 */
+			ret = cow_write_current(cm, pairs[i].start, buf);
+			if(ret) goto out;
+
+			applied++;
+		}
+	}
+
+	//step 5
+	ret = __cow_sync_and_free_sections(cm, 0);
+	if(ret) goto out;
+
+	ret = __cow_write_header_dirty(cm);
+	if(ret) goto out;
+
+	ret = vfs_fsync(cm->filp, 0);
+	if(ret) goto out;
+
+	LOG_WARN("journal merged: %u records applied, %u dropped, %u of %u meta pages usable", applied, dropped, live_cnt, j->meta_pages_used);
+
+	//step 6
+	ret = journal_reset(dev);
+	if(ret){
+		LOG_WARN("journal could not be cleared after a merge that completed (%d), the latch will make the next mount discard it", ret);
+		ret = 0;
+	}
+
+out:
+	if(buf) kfree(buf);
+	if(ret) LOG_ERROR(ret, "error merging the dormant journal into the cow file");
+
+	return ret;
+
+discard:
+	/* One path for every reason the file as a whole cannot be trusted: the latch
+	 * is set, page 0's latch cannot be read, or nothing on the file is usable.
+	 * They are the same decision, so they get the same action -- zero the meta
+	 * area and make it durable, which is also step 6 of a completed merge, so an
+	 * unusable journal and a merged one leave the file in the same state.
+	 *
+	 * journal_open() reaches this same decision one step earlier for the fourth
+	 * reason, a file whose length does not match the resolved geometry: there it
+	 * rebuilds the file outright, because a file of unknown geometry cannot be
+	 * reliably zeroed in the first place. Rebuilding supersedes zeroing; it is
+	 * the same rule with a stronger remedy.
+	 *
+	 * Failing to discard is survivable and must not fail the activation: the
+	 * latch, or the rubbish, is simply still there for the next mount to make
+	 * the same decision about.
+	 */
+	ret = journal_reset(dev);
+	if(ret){
+		LOG_WARN("journal could not be discarded (%d), the next mount will face the same state again", ret);
+		ret = 0;
+	}
+
 	return ret;
 }
 
@@ -3966,6 +5334,54 @@ error:
 	return ret;
 }
 
+/* The dormant counterpart of snap_handle_write_bio(). The cow file is out of
+ * reach while the volume is unmounted, so each block's original contents go into
+ * a journal data slot and are merged back in at the next mount. Called with
+ * sd_cow_mutex held.
+ */
+static int snap_handle_write_bio_journal(struct snap_device *dev, struct bio *bio){
+	int ret;
+	char *data;
+	unsigned int off;
+	sector_t start_block, end_block = SECTOR_TO_BLOCK(bio_sector(bio));
+
+#ifdef HAVE_BVEC_ITER_ALL
+	struct bvec_iter_all iter;
+	struct bio_vec *bvec;
+#else
+	int i = 0;
+	struct bio_vec *bvec;
+#endif
+
+#ifdef HAVE_BVEC_ITER_ALL
+	bio_for_each_segment_all(bvec, bio, iter) {
+#else
+	bio_for_each_segment_all(bvec, bio, i) {
+#endif
+		start_block = end_block;
+		end_block = start_block + (bvec->bv_len / COW_BLOCK_SIZE);
+		data = kmap(bvec->bv_page);
+		//the buffer advances with the block. A bvec only ever holds one cow
+		//block on the platforms this builds for, but recording the same page as
+		//the contents of several different blocks would be silent corruption if
+		//that ever stopped being true
+		for(off = 0; start_block < end_block; start_block++, off += COW_BLOCK_SIZE){
+			ret = journal_append_snap(dev, start_block, data + off);
+			if(ret){
+				kunmap(bvec->bv_page);
+				goto error;
+			}
+		}
+		kunmap(bvec->bv_page);
+	}
+
+	return 0;
+
+error:
+	LOG_ERROR(ret, "error handling write bio through the journal");
+	return ret;
+}
+
 static int inc_handle_sset(const struct snap_device *dev, struct sector_set *sset){
 	int ret;
 	sector_t start_block = SECTOR_TO_BLOCK(sset->sect);
@@ -3980,6 +5396,26 @@ static int inc_handle_sset(const struct snap_device *dev, struct sector_set *sse
 
 error:
 	LOG_ERROR(ret, "error handling sset");
+	return ret;
+}
+
+/* The dormant counterpart of inc_handle_sset(). One journal record for the whole
+ * range rather than one mapping per block: the meta records are the scarce
+ * resource inside the window, and a range costs one of them however many blocks
+ * it covers. Called with sd_cow_mutex held.
+ */
+static int inc_handle_sset_journal(struct snap_device *dev, struct sector_set *sset){
+	int ret;
+	sector_t start_block = SECTOR_TO_BLOCK(sset->sect);
+	sector_t end_block = NUM_SEGMENTS(sset->sect + sset->len, COW_BLOCK_LOG_SIZE - SECTOR_SHIFT);
+
+	ret = journal_append_inc(dev, start_block, end_block);
+	if(ret) goto error;
+
+	return 0;
+
+error:
+	LOG_ERROR(ret, "error handling sset through the journal");
 	return ret;
 }
 
@@ -4043,7 +5479,12 @@ static int snap_cow_thread(void *data){
 			LOG_DEBUG("error detected in cow thread, cleaning up cow");
 			is_failed = 1;
 
-			if(dev->sd_cow) cow_free_members(dev->sd_cow);
+			mutex_lock(&dev->sd_cow_mutex);
+			//while dormant the cow manager is still in use with its file
+			//closed, and cow_free_members() would drop the sections from
+			//under us without cow_reopen() ever allocating them again
+			if(dev->sd_cow && dev->sd_cow->filp) cow_free_members(dev->sd_cow);
+			mutex_unlock(&dev->sd_cow_mutex);
 		}
 
 		if(bio_queue_empty(bq)) continue;
@@ -4065,7 +5506,9 @@ static int snap_cow_thread(void *data){
 				continue;
 			}
 
+			mutex_lock(&dev->sd_cow_mutex);
 			ret = snap_handle_read_bio(dev, bio);
+			mutex_unlock(&dev->sd_cow_mutex);
 			if(ret){
 				LOG_ERROR(ret, "error handling read bio in kernel thread");
 				tracer_set_fail_state(dev, ret);
@@ -4083,7 +5526,13 @@ static int snap_cow_thread(void *data){
 			// NOTE: We can't rely on 'is_failed' value already. The actual error state might have already changed while the BIO was dequeued...
 			if (!dev->sd_ignore_snap_errors || tracer_read_fail_state(dev) == 0)
 			{
-				ret = snap_handle_write_bio(dev, bio);
+				//the mutex covers the dispatch decision as well as the handler:
+				//without it the transition into the window could close the cow
+				//file between the test and the write that follows it
+				mutex_lock(&dev->sd_cow_mutex);
+				if(dev->sd_cow && dev->sd_cow->filp) ret = snap_handle_write_bio(dev, bio);
+				else ret = snap_handle_write_bio_journal(dev, bio);
+				mutex_unlock(&dev->sd_cow_mutex);
 				if (ret) {
 					LOG_ERROR(ret, "error handling write bio in kernel thread");
 					tracer_set_fail_state(dev, ret);
@@ -4117,7 +5566,12 @@ static int inc_sset_thread(void *data){
 			LOG_DEBUG("error detected in sset thread, cleaning up cow");
 			is_failed = 1;
 
-			if(dev->sd_cow) cow_free_members(dev->sd_cow);
+			mutex_lock(&dev->sd_cow_mutex);
+			//while dormant the cow manager is still in use with its file
+			//closed, and cow_free_members() would drop the sections from
+			//under us without cow_reopen() ever allocating them again
+			if(dev->sd_cow && dev->sd_cow->filp) cow_free_members(dev->sd_cow);
+			mutex_unlock(&dev->sd_cow_mutex);
 		}
 
 		if(sset_queue_empty(sq)) continue;
@@ -4131,8 +5585,13 @@ static int inc_sset_thread(void *data){
 			continue;
 		}
 
-		//pass the sset to the handler
-		ret = inc_handle_sset(dev, sset);
+		//pass the sset to the handler. The mutex covers the dispatch decision
+		//as well, or the transition into the window could close the cow file
+		//between the test and the write that follows it
+		mutex_lock(&dev->sd_cow_mutex);
+		if(dev->sd_cow && dev->sd_cow->filp) ret = inc_handle_sset(dev, sset);
+		else ret = inc_handle_sset_journal(dev, sset);
+		mutex_unlock(&dev->sd_cow_mutex);
 		if(ret){
 			LOG_ERROR(ret, "error handling sector set in kernel thread");
 			tracer_set_fail_state(dev, ret);
@@ -4544,17 +6003,8 @@ static MRF_RETURN_TYPE tracing_mrf(struct request_queue *q, struct bio *bio){
 		if (!tracer_matches_bio(dev, bio)) continue;
 
 		orig_mrf = dev->sd_orig_mrf;
-		/*
-		 * Detect re-entry from our own snap_mrf_thread. When that thread
-		 * submits a bio through sd_orig_mrf, blk_mq_submit_bio may split
-		 * and resubmit the tail via submit_bio_noacct, which lands back
-		 * here. The resubmission runs synchronously on sd_mrf_thread, so
-		 * `current == sd_mrf_thread` uniquely identifies passthrough
-		 * bios. This replaces an older scheme that stamped bit 28 of
-		 * bio->bi_opf — a bit that kernel 6.17 reclaimed for REQ_P2PDMA,
-		 * causing NVMe BLK_STS_INVAL and ext4 data corruption.
-		 */
-		if(READ_ONCE(dev->sd_mrf_thread) == current){
+		//our own bios, see "Passthrough detection" above
+		if(READ_ONCE(dev->sd_mrf_thread) == current || READ_ONCE(dev->sd_direct_bio) == bio){
 #ifdef NETLINK_DEBUG
 	nl_trace_event_bio(NL_EVENT_BIO_CALL_ORIG, bio, 0);
 #endif
@@ -4943,6 +6393,7 @@ static void __tracer_init(struct snap_device *dev){
 	bio_queue_init(&dev->sd_cow_bios);
 	bio_queue_init(&dev->sd_orig_bios);
 	sset_queue_init(&dev->sd_pending_ssets);
+	mutex_init(&dev->sd_cow_mutex);
 }
 
 static int tracer_alloc(struct snap_device **dev_ptr){
@@ -5065,6 +6516,11 @@ static int __tracer_destroy_cow(struct snap_device *dev, int close_method){
 		}
 	}
 	
+	//close_method 2 is the way into the dormant window, where the journal is
+	//about to be the only record of anything. Every other method is the end of
+	//the chain, so the journal goes with the cow file
+	if(close_method != 2) journal_destroy(dev);
+
 	if (close_method != 2 && dev->sd_cow_extents) {
 		LOG_DEBUG("destroying cow file extents");
 		kfree(dev->sd_cow_extents);
@@ -5174,6 +6630,8 @@ static void __tracer_copy_cow(const struct snap_device *src, struct snap_device 
 	dest->sd_cow_extents = src->sd_cow_extents;
 	dest->sd_cow_ext_cnt = src->sd_cow_ext_cnt;
 	dest->sd_cow->dev = dest;
+	//goes with the cow manager: the journal belongs to that cow file
+	dest->sd_journal = src->sd_journal;
 
 	dest->sd_cow_inode = src->sd_cow_inode;
 	dest->sd_cache_size = src->sd_cache_size;
@@ -5434,6 +6892,9 @@ static void __tracer_destroy_cow_thread(struct snap_device *dev){
 
 static int __tracer_setup_cow_thread(struct snap_device *dev, unsigned int minor, int is_snap){
 	int ret;
+
+	//the thread is kept alive across the dormant window, so it may already exist
+	if(dev->sd_cow_thread) return 0;
 
 	LOG_DEBUG("creating kernel cow thread");
 	if(is_snap) dev->sd_cow_thread = kthread_create(snap_cow_thread, dev, SNAP_COW_THREAD_NAME_FMT, minor);
@@ -6030,13 +7491,11 @@ static int ioctl_transition_inc(unsigned int minor){
 	}
 
 	//check that tracer is in active snapshot state
-	if(!test_bit(ACTIVE, &dev->sd_state)){
+	if(!test_bit(SNAPSHOT, &dev->sd_state) || !test_bit(ACTIVE, &dev->sd_state)){
 		ret = -EINVAL;
 		LOG_ERROR(ret, "device specified is not in active snapshot mode");
 		goto error;
 	}
-	if(!test_bit(SNAPSHOT, &dev->sd_state))
-		return 0;
 
 	ret = tracer_active_snap_to_inc(dev);
 	if(ret) goto error;
@@ -6300,11 +7759,16 @@ static long ctrl_ioctl(struct file *filp, unsigned int cmd, unsigned long arg){
 static void __tracer_active_to_dormant(struct snap_device *dev){
 	int ret;
 
-	//stop the cow thread
-	__tracer_destroy_cow_thread(dev);
-
-	//close the cow manager
+	//close the cow manager. The cow thread is deliberately left running: the
+	//umount that follows this transition still submits writes of its own, and
+	//without a consumer they are lost. From here until the volume is mounted
+	//again the thread reaches the cow file through its extents instead.
+	mutex_lock(&dev->sd_cow_mutex);
 	ret = __tracer_destroy_cow_sync_and_close(dev);
+	//on failure the cow manager has already been torn down, so raise the fail
+	//state before dropping the mutex the still-running cow thread is waiting on
+	if(ret) tracer_set_fail_state(dev, ret);
+	mutex_unlock(&dev->sd_cow_mutex);
 	if(ret) goto error;
 
 	//mark as dormant
@@ -6315,7 +7779,6 @@ static void __tracer_active_to_dormant(struct snap_device *dev){
 
 error:
 	LOG_ERROR(ret, "error transitioning tracer to dormant state");
-	tracer_set_fail_state(dev, ret);
 }
 
 static void __tracer_unverified_snap_to_active(struct snap_device *dev, const char *user_mount_path, int is_user_space){
@@ -6481,11 +7944,22 @@ static void __tracer_dormant_to_active(struct snap_device *dev, const char *user
 	int ret;
 	char *cow_path;
 
+	/* any failure the cow thread hit during the window means the increment can
+	 * no longer be trusted. Leaving ACTIVE unset is what sends the agent back to
+	 * a full backup: its transitionToSnapshot() (lib-synosnap/libsynosnap.cpp:308)
+	 * tests the ACTIVE / UNVERIFIED / SNAPSHOT bits and ignores the tracer's
+	 * error field, so tracer_set_fail_state() on its own is not enough.
+	 */
+	ret = tracer_read_fail_state(dev);
+	if(ret) goto error;
+
 	// generate the full pathname
 	ret = user_mount_pathname_concat(user_mount_path, dev->sd_cow_path, &cow_path, is_user_space);
 	if (ret) goto error;
 
+	mutex_lock(&dev->sd_cow_mutex);
 	ret = __tracer_setup_cow_reopen(dev, dev->sd_base_dev, cow_path);
+	mutex_unlock(&dev->sd_cow_mutex);
 	if(ret) goto error;
 
 	//restart the cow thread
