@@ -1,0 +1,116 @@
+# Kompiliertest im öffentlichen GitHub-Spiegel: baut das Kernelmodul synosnap per DKMS gegen die unterstützten Kernel.
+# Den Synology-Installer braucht er nicht, es wird nichts installiert, geladen oder veröffentlicht. Grün heißt nur, dass das
+# Modul baut, nicht dass Snapshots und Backups funktionieren.
+# Derselbe Test läuft in GitLab (.gitlab-ci.yml). Kernel, Images und Bauschritte in beiden Dateien gleich halten.
+name: Kompiliertest
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/kompiliertest.yml
+      - build-tools/patches/synosnap/**
+  pull_request:
+    paths:
+      - .github/workflows/kompiliertest.yml
+      - build-tools/patches/synosnap/**
+  # Von Hand: Actions > Kompiliertest > Run workflow.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kompiliertest-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kompiliertest:
+    name: ${{ matrix.kernel }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Proxmox VE und Proxmox Backup Server nutzen dieselben Kernelpakete.
+          - kernel: 7.3.9-1-pve    # Proxmox Backup Server, wichtigster Fall
+            system: proxmox
+            image: debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+          - kernel: 7.3.11-1-pve   # Proxmox VE
+            system: proxmox
+            image: debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+          - kernel: 7.0.14-36-pve  # Rückfall-Kernel
+            system: proxmox
+            image: debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+          # Ubuntu nimmt alte Kernel irgendwann aus dem Archiv; dann scheitert die Installation der Header.
+          - kernel: 7.0.0-56-generic
+            system: ubuntu
+            image: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+    container:
+      image: ${{ matrix.image }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      KERNEL: ${{ matrix.kernel }}
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      # v7.0.1, an den Commit gebunden.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # Quelle ist pve-no-subscription, weil neue Kernel dort früher liegen als in pbs-no-subscription.
+      - name: Header und Kernelpaket holen (Proxmox)
+        if: matrix.system == 'proxmox'
+        env:
+          # Prüfsumme des Archivschlüssels, am 27.12.2026 gegen die Signatur des Repositorys geprüft.
+          PROXMOX_KEY_SHA256: 136673be77aba35dcce385b28737689ad64fd785a797e57897589aed08db6e45
+        run: |
+          KEYRING=/usr/share/keyrings/proxmox-archive-keyring.gpg
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl
+          curl -fsSL -o "$KEYRING" https://enterprise.proxmox.com/debian/proxmox-archive-keyring-trixie.gpg
+          echo "$PROXMOX_KEY_SHA256  $KEYRING" | sha256sum -c -
+          echo "deb [signed-by=$KEYRING] http://download.proxmox.com/debian/pve trixie pve-no-subscription" > /etc/apt/sources.list.d/proxmox.list
+          apt-get update
+          # libelf1t64 braucht objtool aus den Headern, ohne dass deren Paket davon abhängt. mount bestimmt über seine
+          # Version, welchen Codeweg genconfig.sh wählt.
+          apt-get install -y --no-install-recommends dkms gcc libelf1t64 mount "proxmox-headers-$KERNEL"
+          mkdir /tmp/kernel
+          cd /tmp/kernel
+          apt-get download "proxmox-kernel-$KERNEL-signed"
+
+      - name: Header und Kernelpaket holen (Ubuntu)
+        if: matrix.system == 'ubuntu'
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends dkms mount "linux-headers-$KERNEL"
+          mkdir /tmp/kernel
+          cd /tmp/kernel
+          apt-get download "linux-modules-$KERNEL"
+
+      - name: Modul bauen
+        run: |
+          # Nur /boot auspacken statt den Kernel zu installieren (spart initramfs und Bootloader). Ohne System.map des
+          # Zielkernels versucht genconfig.sh, ein Debug-Paket zu laden, und bricht ab, wenn das scheitert.
+          dpkg-deb --fsys-tarfile /tmp/kernel/*.deb | tar -x -C / ./boot
+          grep ' blk_mq_submit_bio$' "/boot/System.map-$KERNEL"
+          # Wie auf den Zielrechnern: DKMS ruft genconfig.sh und danach make auf.
+          VERSION=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"$/\1/p' build-tools/patches/synosnap/dkms.conf)
+          dkms add build-tools/patches/synosnap
+          dkms build "synosnap/$VERSION" -k "$KERNEL"
+          ERGEBNIS="/var/lib/dkms/synosnap/$VERSION/$KERNEL/x86_64"
+          # genconfig.sh meldet jeden gescheiterten Feature-Test nur als "not present", auch wenn der Testaufbau selbst
+          # kaputt ist. Diesen Test müssen alle Kernel ab 6.17 bestehen.
+          grep 'HAVE_FREEZE_SUPER_3 - present' "$ERGEBNIS/log/make.log"
+          # DKMS kann das Modul komprimieren (synosnap.ko.zst).
+          MODUL=$(ls "$ERGEBNIS"/module/synosnap.ko*)
+          modinfo "$MODUL"
+          modinfo -F vermagic "$MODUL" | grep "^$KERNEL "
+
+      # Nach Erfolg liegt das Log unter <Kernel>/x86_64/log, nach einem Fehler noch im Bauverzeichnis.
+      - name: Bau-Log zeigen
+        if: always()
+        run: find /var/lib/dkms/synosnap -name make.log -exec cat {} + || true
