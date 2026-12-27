@@ -14,7 +14,7 @@ Dieser Fork von [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb
 | Wofür | Proxmox VE, Proxmox Backup Server sowie Debian und Ubuntu mit Kernel über 6.14 |
 | Gesicherte Dateisysteme | **ext2, ext3, ext4 und XFS**, auch auf LVM. **Nicht ZFS, nicht Btrfs** |
 | Auf Proxmox | Gesichert wird das System des Hosts. Gäste und Daten auf ZFS werden nicht gesichert |
-| Stand | Release 1.0: Basis Synology 3.2.4-5568, Kernelmodul `synosnap` 0.12.1201. Auf Proxmox Backup Server 4 installiert und gesichert; Wiederherstellung noch nicht getestet |
+| Stand | Release 1.0: Basis Synology 3.2.4-5568, Kernelmodul `synosnap` 0.12.1201. Auf Proxmox Backup Server 4 und Ubuntu 26.04 installiert und gesichert; Wiederherstellung noch nicht getestet |
 
 Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür baut er auf dem Rechner per DKMS das Kernelmodul `synosnap`. Das Repository enthält die geänderten Modulquellen und ein Build-Skript, das Synologys Original-Installer damit neu packt. Der Original-Installer selbst liegt nicht im Repository.
 
@@ -46,7 +46,7 @@ Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork änd
 
 ## Getestet
 
-Stand 27.12.2026, alles mit Release 1.0 (Agent 3.2.4-5568, `synosnap` 0.12.1201).
+Stand 28.12.2026, alles mit Release 1.0 (Agent 3.2.4-5568, `synosnap` 0.12.1201).
 
 | Was | Wo | Ergebnis |
 |---|---|---|
@@ -58,12 +58,13 @@ Stand 27.12.2026, alles mit Release 1.0 (Agent 3.2.4-5568, `synosnap` 0.12.1201)
 | Aktualisierung bei zwei installierten Kerneln | Ubuntu 26.04, laufend `7.0.0-48-generic`, dazu `7.0.0-56-generic` | Modul für beide Kernel gebaut, Initramfs beider Kernel erneuert |
 | Anmeldung an der NAS (`abb-cli -c`) | NAS mit Active Backup for Business 3.2.3 | angenommen, obwohl der Agent neuer ist |
 | Vollsicherung des Systemvolumes | Proxmox Backup Server 4, ext4 auf LVM, rund 16 GB | abgeschlossen in rund drei Minuten, ohne Fehler im Kernel-Log; Swap und eine Platte mit ZFS wurden wie erwartet ausgelassen |
+| Vollsicherung nach der Aktualisierung | Ubuntu 26.04, Kernel `7.0.0-56-generic` und `7.0.0-48-generic`, jeweils `/boot` (ext4) und `/` (ext4 auf LVM) | abgeschlossen, ohne Fehler im Kernel-Log; nach dem Modulwechsel wie erwartet als Vollsicherung (251 GB in rund neun Minuten auf dem zweiten Rechner) |
+| Inkrementelle Folgesicherung | Ubuntu 26.04, Kernel `7.0.0-56-generic` | baut auf der Änderungsverfolgung des Moduls auf und ist nach gut einer Minute abgeschlossen |
 
 Noch nicht getestet:
 
-- inkrementelle Folgesicherung
+- inkrementelle Folgesicherung auf Proxmox
 - Wiederherstellung, weder einzelner Dateien noch des ganzen Rechners
-- Sicherung unter Ubuntu mit diesem Stand
 - Neustart mit dem Modul im Initramfs
 - Kernel-Update mit Neubau durch DKMS
 - Installation auf Proxmox VE
@@ -71,7 +72,7 @@ Noch nicht getestet:
 - Secure Boot
 - Deinstallation
 
-Bekannte Auffälligkeit: Nach der Sicherung fordert der Agent den Wechsel in den inkrementellen Modus zweimal an. Den zweiten Aufruf lehnt das Modul ab, wie Synologys Original. Im Kernel-Log steht dann `device specified is not in active snapshot mode: -22`, im Protokoll des Agenten `Failed to transition`. Die Sicherung wird trotzdem als abgeschlossen gemeldet.
+Bekannte Auffälligkeit: Nach der Sicherung fordert der Agent den Wechsel in den inkrementellen Modus zweimal an. Den zweiten Aufruf lehnt das Modul ab, wie Synologys Original. Im Kernel-Log steht dann `device specified is not in active snapshot mode: -22`, im Protokoll des Agenten `Failed to transition`. Die Sicherung wird trotzdem als abgeschlossen gemeldet, und die folgende Sicherung läuft inkrementell. Es ist also nur eine Meldung im Protokoll.
 
 ## Kernel
 

@@ -1,3 +1,7 @@
+# 2026-12-28
+
+- Sicherungen unter Ubuntu 26.04 mit Release 1.0 getestet: Vollsicherung auf Kernel 7.0.0-56-generic und 7.0.0-48-generic abgeschlossen, danach eine inkrementelle Folgesicherung auf 7.0.0-56-generic über die Änderungsverfolgung des Moduls. Die Fehlerzeile beim zweiten Übergang in den inkrementellen Modus (AB26) ist damit als reine Logmeldung belegt. `README.md` (Abschnitt „Getestet“) und `TODO.md` nachgezogen.
+
 # 2026-12-27
 
 - `README.md`: neuer Abschnitt „Getestet“ mit Tabelle aller bisherigen Tests und der Liste des noch nicht Getesteten (Auftrag Manuel). Neu darin: Aktualisierung zweier Ubuntu-26.04-Rechner von Agent 3.2.0-5055 mit dem Upstream-Modul auf Release 1.0 (Kernel 7.0.0-56-generic und 7.0.0-48-generic), ohne Fehler.
