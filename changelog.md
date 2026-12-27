@@ -1,3 +1,6 @@
 # 2026-12-27
 
+- Proxmox-Unterstützung im Installer (Auftrag Manuel; kein vollständiger Build, nicht auf einem Host getestet): `build-tools/build.sh` ersetzt in Synologys `install.sh` die feste Paketliste durch das Einbinden von `build-tools/patches/kernel_packages.sh` und bricht ab, wenn die erwartete Zeile nicht genau einmal vorkommt. Auf Kerneln mit der Endung `-pve` verlangt der Installer jetzt `proxmox-headers-<Kernel>` und das Metapaket der Kernelserie, überall sonst wie bisher `linux-headers-<Kernel>`.
+- Kompiliertest des Kernelmoduls als GitLab-CI (AB8, Auftrag Manuel; Pipeline noch nicht gelaufen): `.gitlab-ci.yml` baut `synosnap` per DKMS gegen Proxmox `7.3.9-1-pve`, `7.3.11-1-pve`, `7.0.14-36-pve` und Ubuntu `7.0.0-56-generic`.
+- `FORK.md` um die Abweichungen am Code und den Abschnitt „Proxmox“ ergänzt, `TODO.md` nachgezogen.
 - Repository als eigener Fork von `Peppershade/abb-linux-agent` aufgenommen (Upstream-Commit `d04e7ee` vom 11.06.2026, Agent 3.2.0-5055, synosnap 0.12.12). `AGENTS.md`, `CLAUDE.md`, `FORK.md`, `TODO.md` und `changelog.md` angelegt, `.gitignore` um `.idea/`, `.SynologyWorkingDirectory/` und `Icon?` ergänzt. Code, Build-Skripte, CI-Workflow und `README.md` sind unverändert.
