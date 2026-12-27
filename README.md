@@ -10,6 +10,8 @@ Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür ba
 - Das Modul baut nur bis Kernel 6.14.
 - Der Installer verlangt das Paket `linux-headers-<Kernel>`. Auf Proxmox heißt es `proxmox-headers-<Kernel>`, die Installation bricht dort ab.
 
+Anlass für diesen Fork war die Unterstützung für Proxmox: Der Upstream macht den Agenten für neuere Kernel lauffähig, auf Proxmox VE und Proxmox Backup Server scheitert aber schon die Installation.
+
 Das Repository enthält die geänderten Modulquellen und ein Build-Skript, das Synologys Original-Installer damit neu packt. Der Original-Installer selbst liegt nicht im Repository.
 
 ## Stand
@@ -37,6 +39,21 @@ Der Kompiliertest baut das Modul gegen diese Kernel:
 - Ob der Test für einen Kernel besteht, zeigt die Pipeline des Projekts.
 - Ein bestandener Test heißt nur, dass das Modul baut. Ob Snapshots und Sicherungen funktionieren, zeigt er nicht.
 - Die Kernel-Tabelle des Upstreams (6.12 bis 7.0) gilt für dessen Modul auf der älteren Synology-Basis und ist nicht übertragbar.
+
+## Unterstützte Dateisysteme
+
+Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork ändert daran nichts. Laut [Synology](https://kb.synology.com/en-us/DSM/help/ActiveBackup/activebackup_business_requireandlimit?version=7) gilt für Linux:
+
+| | |
+|---|---|
+| Dateisysteme | ext2, ext3, ext4, XFS |
+| Geräte | `/dev/sdX`, `/dev/hdX`, `/dev/vdX`, `/dev/nvmeX`, `/dev/mdX` |
+| Nicht gesichert | Laufwerke mit 4Kn-Sektoren, externe Geräte |
+| Ziel auf dem NAS | Volume mit Btrfs |
+
+- Das Agentenprogramm 3.2.4 kennt selbst nur ext2, ext3, ext4 und XFS und erkennt daneben LVM, Swap und VFAT.
+- Volumes auf LVM mit einem dieser Dateisysteme werden gesichert, obwohl Synologys Geräteliste sie nicht nennt (im eigenen Betrieb mit ext4 auf LVM belegt).
+- **ZFS und Btrfs werden nicht gesichert.** Auf Proxmox heißt das: Das System auf ext4 oder XFS wird erfasst, ZFS-Pools und die Volumes der Gäste auf LVM-Thin nicht. Dafür einen anderen Weg vorsehen.
 
 ## Was der Fork ändert
 
@@ -100,7 +117,7 @@ modinfo synosnap | grep '^version'
 
 ## Proxmox
 
-Der Installer erkennt Proxmox am Kernelnamen und installiert die passenden Header-Pakete. Besonderheiten im Betrieb, unter anderem Kernel-Updates, der Wechsel der Kernelserie, Secure Boot und ZFS, stehen in [FORK.md](FORK.md#proxmox).
+Proxmox war der Anlass für diesen Fork. Der Installer erkennt Proxmox am Kernelnamen und installiert die passenden Header-Pakete. Gesichert wird das System des Hosts, nicht die Gäste und keine Daten auf ZFS (siehe [Unterstützte Dateisysteme](#unterstützte-dateisysteme)). Besonderheiten im Betrieb, unter anderem Kernel-Updates, der Wechsel der Kernelserie und Secure Boot, stehen in [FORK.md](FORK.md#proxmox).
 
 ## Deinstallieren
 
