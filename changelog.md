@@ -1,5 +1,6 @@
 # 2026-12-27
 
+- `README.md` neu geschrieben (Auftrag Manuel): eigene, deutsche Fassung für den Stand des Forks (Basis 3.2.4-5568, `synosnap` 0.12.1201, Proxmox, Bauen, Installieren und Aktualisieren, Kompiliertest, Grenzen) statt der Upstream-README für 3.2.0-5055. `FORK.md` und `AGENTS.md` daran angepasst. `IOCTL_TRANSITION_INC` verhält sich wieder wie in Synologys Original (Upstream-Änderung des Rückgabewerts nicht übernommen).
 - Basis auf Synology 3.2.4-5568 mit `synosnap` 0.12.12 gehoben (AB19, Auftrag Manuel; nicht kompiliert, nicht gebaut, auf keinem Host getestet):
   - Modulquellen durch Synologys Original ersetzt und die Änderungen des Forks einzeln übertragen; Liste mit Fundstellen in `FORK.md`. Modulversion `0.12.1201` (AB10, AB20).
   - Neu gegenüber dem bisherigen Fork: `file_write_block()` erkennt eigene Schreibzugriffe über den Zeiger `sd_direct_bio` statt über Bit 28 in `bi_opf`, und `strncpy()` ist ersetzt, weil Kernel 7.3 die Funktion nicht mehr hat.

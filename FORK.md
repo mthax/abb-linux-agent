@@ -1,6 +1,6 @@
 # Fork von Peppershade/abb-linux-agent
 
-Eigenständig gepflegte Fassung. Beschreibung, Kernel-Tabelle und Bauanleitung des Upstreams stehen unverändert in der [README.md](README.md). Das Projekt steht in keiner Verbindung zu Synology.
+Eigenständig gepflegte Fassung. Überblick, Bauen und Installieren stehen in der [README.md](README.md); diese Datei beschreibt Herkunft, Abweichungen und Pflege. Das Projekt steht in keiner Verbindung zu Synology.
 
 ## Herkunft und Stand
 
@@ -78,7 +78,8 @@ Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, lässt `install.s
 - `build-tools/build.sh`: ersetzt beim Packen in Synologys `install.sh` die Zeile `packages=(linux-headers-$(uname -r) dkms make)` durch das Einbinden von `kernel_packages.sh`. Steht sie im Original nicht genau einmal, bricht der Build ab.
 - `build-tools/patches/kernel_packages.sh` (neu): Paketliste des Installers, mit eigenem Zweig für Proxmox
 - `.gitlab-ci.yml` (neu): Kompiliertest des Moduls gegen die eingesetzten Kernel
-- `README.md`, `verify_build.sh` und GitHub-Workflow: unverändert vom Upstream und damit auf dem Stand älterer Versionen. Der Workflow ist in GitLab wirkungslos.
+- `README.md`: seit 27.12.2026 eigene, deutsche Fassung für den Stand dieses Forks. Bei einem Upstream-Merge bleibt die eigene Fassung; Änderungen der Upstream-README nur lesen und bei Bedarf von Hand übernehmen.
+- `verify_build.sh` und GitHub-Workflow: unverändert vom Upstream und damit auf dem Stand älterer Versionen. Der Workflow ist in GitLab wirkungslos.
 
 ### Kernelmodul gegen Synologys 0.12.12
 
