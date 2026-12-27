@@ -40,7 +40,7 @@ Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork änd
 | Basis | Synology Active Backup for Business Agent 3.2.4-5568 vom 21.12.2026 |
 | Agent | 3.2.4-5568, Programme unverändert von Synology |
 | Kernelmodul | `synosnap` 0.12.1201: Synologys 0.12.12 mit den Änderungen dieses Forks |
-| Getestet | Kompiliertest in GitLab und öffentlich in GitHub Actions. Installer vollständig gebaut und sein Inhalt gegen Synologys Original verglichen. Auf Proxmox Backup Server 4 mit Kernel `7.3.9-1-pve` installiert: Header, DKMS-Bau und Laden des Moduls ohne Fehler. Noch kein Test von Sicherung und Wiederherstellung |
+| Getestet | Kompiliertest in GitLab und öffentlich in GitHub Actions. Installer vollständig gebaut und sein Inhalt gegen Synologys Original verglichen. Auf Proxmox Backup Server 4 mit Kernel `7.3.9-1-pve` installiert: Header, DKMS-Bau und Laden des Moduls ohne Fehler, erste Vollsicherung des Systemvolumes (ext4 auf LVM) abgeschlossen. Noch kein Test von inkrementeller Sicherung, Wiederherstellung und Neustart |
 
 **Dieser Stand ist nicht für produktive Rechner freigegeben.** Zuerst auf einem Testrechner installieren, sichern und zurücksichern.
 

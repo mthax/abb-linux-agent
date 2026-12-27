@@ -1,5 +1,6 @@
 # 2026-12-27
 
+- Erste Vollsicherung auf Proxmox Backup Server 4 (Kernel 7.3.9-1-pve, 27.12.2026) abgeschlossen: Snapshot und COW-Datei ohne Kernel-Fehler. Der Agent ruft den Übergang in den inkrementellen Modus zweimal auf; der zweite Aufruf endet wie in Synologys Original mit `-EINVAL` und einer Fehlerzeile im Protokoll (in `TODO.md` als AB26).
 - Erste Installation auf Proxmox Backup Server 4 (Kernel 7.3.9-1-pve, 27.12.2026): Der Installer holt die Proxmox-Header und `dkms`, DKMS baut `synosnap` 0.12.1201, das Modul lädt ohne Fehler, der Agentendienst läuft. Sicherung und Wiederherstellung noch nicht getestet. `README.md` und `TODO.md` nachgezogen.
 - `build.sh` erstmals vollständig gelaufen (Stand `v1.0`, unter Debian 13): Der gebaute Installer unterscheidet sich von Synologys Original nur in den vorgesehenen Stellen (Paketliste in `install.sh`, `kernel_packages.sh`, Versionen, Modulquellen, eine Zeile in `postinst`, `DRIVER_INFO`); Programme, Rechte und Besitzer des Agentenpakets sind gleich. `README.md` und `TODO.md` nachgezogen.
 - Release 1.0 als Vorabversion (Auftrag Manuel): Tag `v1.0` auf Commit `b8ed19c`, in GitLab angelegt und nach GitHub gespiegelt; Release bei GitHub ohne Anhang, mit dem Hinweis „nur kompiliergetestet“. Abzeichen in der `README.md` auf `?branch=main` umgestellt. Ablauf für Releases in `FORK.md`.
