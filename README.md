@@ -3,16 +3,33 @@
 
 # abb-linux-agent
 
-Gepatchter Installer für den „Synology Active Backup for Business Agent“ unter Linux: für Kernel, die Synology noch nicht unterstützt, und für Proxmox. Eigener Fork von [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent).
+**Synology Active Backup for Business Agent für Proxmox und neuere Linux-Kernel.**
 
-Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür baut er auf dem Rechner per DKMS das Kernelmodul `synosnap`. Synologys Original hat zwei Grenzen, die dieses Repository aufhebt:
+Dieser Fork von [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent) ist entstanden, um den Agenten auf **Proxmox VE und Proxmox Backup Server** installieren zu können. Synologys Installer bricht dort ab: Er verlangt das Paket `linux-headers-<Kernel>`, das auf Proxmox `proxmox-headers-<Kernel>` heißt. Dazu kommen Anpassungen des Kernelmoduls an Kernel über 6.14, die Synologys Original nicht unterstützt.
 
-- Das Modul baut nur bis Kernel 6.14.
-- Der Installer verlangt das Paket `linux-headers-<Kernel>`. Auf Proxmox heißt es `proxmox-headers-<Kernel>`, die Installation bricht dort ab.
+| | |
+|---|---|
+| Wofür | Proxmox VE, Proxmox Backup Server sowie Debian und Ubuntu mit Kernel über 6.14 |
+| Gesicherte Dateisysteme | **ext2, ext3, ext4 und XFS**, auch auf LVM. **Nicht ZFS, nicht Btrfs** |
+| Auf Proxmox | Gesichert wird das System des Hosts. Gäste und Daten auf ZFS werden nicht gesichert |
+| Stand | Basis Synology 3.2.4-5568, Kernelmodul `synosnap` 0.12.1201. Bisher nur Kompiliertest, nicht für produktive Rechner freigegeben |
 
-Anlass für diesen Fork war die Unterstützung für Proxmox: Der Upstream macht den Agenten für neuere Kernel lauffähig, auf Proxmox VE und Proxmox Backup Server scheitert aber schon die Installation.
+Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür baut er auf dem Rechner per DKMS das Kernelmodul `synosnap`. Das Repository enthält die geänderten Modulquellen und ein Build-Skript, das Synologys Original-Installer damit neu packt. Der Original-Installer selbst liegt nicht im Repository.
 
-Das Repository enthält die geänderten Modulquellen und ein Build-Skript, das Synologys Original-Installer damit neu packt. Der Original-Installer selbst liegt nicht im Repository.
+## Unterstützte Dateisysteme
+
+Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork ändert daran nichts. Laut [Synology](https://kb.synology.com/en-us/DSM/help/ActiveBackup/activebackup_business_requireandlimit?version=7) gilt für Linux:
+
+| | |
+|---|---|
+| Dateisysteme | ext2, ext3, ext4, XFS |
+| Geräte | `/dev/sdX`, `/dev/hdX`, `/dev/vdX`, `/dev/nvmeX`, `/dev/mdX` |
+| Nicht gesichert | Laufwerke mit 4Kn-Sektoren, externe Geräte |
+| Ziel auf dem NAS | Volume mit Btrfs |
+
+- Das Agentenprogramm 3.2.4 kennt selbst nur ext2, ext3, ext4 und XFS und erkennt daneben LVM, Swap und VFAT.
+- Volumes auf LVM mit einem dieser Dateisysteme werden gesichert, obwohl Synologys Geräteliste sie nicht nennt (im eigenen Betrieb mit ext4 auf LVM belegt).
+- **ZFS und Btrfs werden nicht gesichert.** Auf Proxmox heißt das: Das System auf ext4 oder XFS wird erfasst, ZFS-Pools und die Volumes der Gäste auf LVM-Thin nicht. Dafür einen anderen Weg vorsehen.
 
 ## Stand
 
@@ -40,25 +57,10 @@ Der Kompiliertest baut das Modul gegen diese Kernel:
 - Ein bestandener Test heißt nur, dass das Modul baut. Ob Snapshots und Sicherungen funktionieren, zeigt er nicht.
 - Die Kernel-Tabelle des Upstreams (6.12 bis 7.0) gilt für dessen Modul auf der älteren Synology-Basis und ist nicht übertragbar.
 
-## Unterstützte Dateisysteme
-
-Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork ändert daran nichts. Laut [Synology](https://kb.synology.com/en-us/DSM/help/ActiveBackup/activebackup_business_requireandlimit?version=7) gilt für Linux:
-
-| | |
-|---|---|
-| Dateisysteme | ext2, ext3, ext4, XFS |
-| Geräte | `/dev/sdX`, `/dev/hdX`, `/dev/vdX`, `/dev/nvmeX`, `/dev/mdX` |
-| Nicht gesichert | Laufwerke mit 4Kn-Sektoren, externe Geräte |
-| Ziel auf dem NAS | Volume mit Btrfs |
-
-- Das Agentenprogramm 3.2.4 kennt selbst nur ext2, ext3, ext4 und XFS und erkennt daneben LVM, Swap und VFAT.
-- Volumes auf LVM mit einem dieser Dateisysteme werden gesichert, obwohl Synologys Geräteliste sie nicht nennt (im eigenen Betrieb mit ext4 auf LVM belegt).
-- **ZFS und Btrfs werden nicht gesichert.** Auf Proxmox heißt das: Das System auf ext4 oder XFS wird erfasst, ZFS-Pools und die Volumes der Gäste auf LVM-Thin nicht. Dafür einen anderen Weg vorsehen.
-
 ## Was der Fork ändert
 
-- **Neuere Kernel:** `freeze_super()` mit drittem Argument (ab 6.17), kein eigenes Flag mehr auf Bit 28 von `bio->bi_opf` (der Kernel belegt es selbst; in 6.17 und 6.18 führte das zu beschädigten Dateien), Ersatz für `strncpy()` (fehlt ab 7.3).
 - **Proxmox:** Auf Kerneln mit der Endung `-pve` verlangt der Installer `proxmox-headers-<Kernel>` und das Metapaket der Kernelserie.
+- **Neuere Kernel:** `freeze_super()` mit drittem Argument (ab 6.17), kein eigenes Flag mehr auf Bit 28 von `bio->bi_opf` (der Kernel belegt es selbst; in 6.17 und 6.18 führte das zu beschädigten Dateien), Ersatz für `strncpy()` (fehlt ab 7.3).
 - **Eigene Modulversion:** `0.12.1201` statt `0.12.12`, damit dpkg und DKMS das Modul von Synologys Original unterscheiden.
 - **Geprüfte Eingabe:** Der Build bricht ab, wenn der Original-Installer nicht die erwartete Fassung ist.
 
