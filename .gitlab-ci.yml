@@ -29,7 +29,7 @@ default:
   # Das before_script der Jobs installiert die Header und lädt das Paket mit der System.map nach /tmp/kernel.
   script:
     # Nur /boot auspacken statt den Kernel zu installieren (spart initramfs und Bootloader). Ohne System.map des Zielkernels
-    # nähme genconfig.sh die Adressen des Runner-Kernels, und der Test liefe über einen anderen Weg als auf den Hosts.
+    # versucht genconfig.sh, ein Debug-Paket zu laden, und bricht ab, wenn das scheitert.
     - dpkg-deb --fsys-tarfile /tmp/kernel/*.deb | tar -x -C / ./boot
     - grep ' blk_mq_submit_bio$' "/boot/System.map-$KERNEL"
     # Wie auf den Hosts: DKMS ruft genconfig.sh und danach make auf.
