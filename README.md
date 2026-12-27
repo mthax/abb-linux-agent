@@ -3,6 +3,8 @@
 
 # abb-linux-agent
 
+[![Kompiliertest](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml/badge.svg)](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml)
+
 **Synology Active Backup for Business Agent für Proxmox und neuere Linux-Kernel.**
 
 Dieser Fork von [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent) ist entstanden, um den Agenten auf **Proxmox VE und Proxmox Backup Server** installieren zu können. Synologys Installer bricht dort ab: Er verlangt das Paket `linux-headers-<Kernel>`, das auf Proxmox `proxmox-headers-<Kernel>` heißt. Dazu kommen Anpassungen des Kernelmoduls an Kernel über 6.14, die Synologys Original nicht unterstützt.
@@ -38,7 +40,7 @@ Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork änd
 | Basis | Synology Active Backup for Business Agent 3.2.4-5568 vom 21.12.2026 |
 | Agent | 3.2.4-5568, Programme unverändert von Synology |
 | Kernelmodul | `synosnap` 0.12.1201: Synologys 0.12.12 mit den Änderungen dieses Forks |
-| Getestet | Kompiliertest in der CI. Noch kein vollständiger Build und kein Test von Sicherung und Wiederherstellung |
+| Getestet | Kompiliertest in GitLab und öffentlich in GitHub Actions. Noch kein vollständiger Build und kein Test von Sicherung und Wiederherstellung |
 
 **Dieser Stand ist nicht für produktive Rechner freigegeben.** Zuerst auf einem Testrechner installieren, sichern und zurücksichern.
 
@@ -53,7 +55,7 @@ Der Kompiliertest baut das Modul gegen diese Kernel:
 | `7.0.14-36-pve` | Proxmox VE 9, Proxmox Backup Server 4 |
 | `7.0.0-56-generic` | Ubuntu 26.04 |
 
-- Ob der Test für einen Kernel besteht, zeigt die Pipeline des Projekts.
+- Ob der Test für einen Kernel besteht, zeigen das Abzeichen oben und die [Läufe in GitHub Actions](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml).
 - Ein bestandener Test heißt nur, dass das Modul baut. Ob Snapshots und Sicherungen funktionieren, zeigt er nicht.
 - Die Kernel-Tabelle des Upstreams (6.12 bis 7.0) gilt für dessen Modul auf der älteren Synology-Basis und ist nicht übertragbar.
 
@@ -136,7 +138,12 @@ sudo dkms remove synosnap/0.12.1201 --all
 
 ## Kompiliertest
 
-`.gitlab-ci.yml` baut das Modul per DKMS gegen die oben genannten Kernel, ohne den Synology-Installer und ohne etwas zu installieren oder zu laden. Er läuft bei Änderungen am Modul oder an der CI-Datei, außerdem von Hand und, wenn in GitLab eingerichtet, per Zeitplan. Kernel ergänzt man in den Listen `KERNEL` der Datei. Einzelheiten in [FORK.md](FORK.md#kompiliertest).
+Der Kompiliertest baut das Modul per DKMS gegen die oben genannten Kernel, ohne den Synology-Installer und ohne etwas zu installieren oder zu laden. Es gibt ihn zweimal mit denselben Kerneln, Images und Bauschritten:
+
+- `.gitlab-ci.yml` für das GitLab-Projekt, in dem entwickelt wird. Er läuft bei Änderungen am Modul oder an der CI-Datei, außerdem von Hand und, wenn in GitLab eingerichtet, per Zeitplan.
+- `.github/workflows/kompiliertest.yml` für den öffentlichen Spiegel bei GitHub. Er läuft bei Änderungen am Modul oder am Workflow, bei Pull Requests und von Hand. Sein Ergebnis zeigt das Abzeichen oben.
+
+Kernel ergänzt man in beiden Dateien. Einzelheiten in [FORK.md](FORK.md#kompiliertest).
 
 ## Aufbau
 
@@ -148,12 +155,13 @@ build-tools/
     kernel_packages.sh      Paketliste des Installers, mit Zweig für Proxmox
     synosnap/               Quellen des Kernelmoduls
       configure-tests/      Tests, die die Fähigkeiten des Zielkernels erkennen
-.gitlab-ci.yml              Kompiliertest
+.gitlab-ci.yml              Kompiliertest in GitLab
+.github/workflows/          Kompiliertest im GitHub-Spiegel
+LICENSE                     GPL v2
 FORK.md                     Herkunft, Abweichungen, Versionen, Upstream-Abgleich
 TODO.md                     offene Aufgaben
 changelog.md                Änderungen
 verify_build.sh             vom Upstream, prüft noch ältere Versionen
-.github/                    Workflow des Upstreams, in GitLab ohne Wirkung
 ```
 
 ## Grenzen und Risiken

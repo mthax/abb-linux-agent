@@ -20,7 +20,7 @@ Eigenständig gepflegte Fassung. Überblick, Bauen und Installieren stehen in de
 ## Branches und Remotes
 
 - `main`: eigener Stand. Upstream-Änderungen kommen per Merge hinein.
-- Öffentlicher Spiegel: <https://github.com/mthax/abb-linux-agent> (seit 27.12.2026). Er wird nur vom GitLab-Projekt per Push-Mirror beschrieben; dort nichts direkt ändern. Der Workflow unter `.github/` gehört dem Upstream, passt nicht zu diesem Stand und läuft im Spiegel nicht von selbst (er reagiert nur auf Branches, die es hier nicht gibt).
+- Öffentlicher Spiegel: <https://github.com/mthax/abb-linux-agent> (seit 27.12.2026). Er wird nur vom GitLab-Projekt per Push-Mirror beschrieben; dort nichts direkt ändern. Dort läuft der Kompiliertest als GitHub Action (`.github/workflows/kompiliertest.yml`); Wiki ist abgeschaltet, Dokumentation steht nur im Repository.
 - `upstream`: GitHub, nur lesend. Die Push-URL ist absichtlich ungültig. In einem frischen Klon einrichten:
 
 ```bash
@@ -79,8 +79,10 @@ Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, lässt `install.s
 - `build-tools/build.sh`: ersetzt beim Packen in Synologys `install.sh` die Zeile `packages=(linux-headers-$(uname -r) dkms make)` durch das Einbinden von `kernel_packages.sh`. Steht sie im Original nicht genau einmal, bricht der Build ab.
 - `build-tools/patches/kernel_packages.sh` (neu): Paketliste des Installers, mit eigenem Zweig für Proxmox
 - `.gitlab-ci.yml` (neu): Kompiliertest des Moduls gegen die eingesetzten Kernel
+- `.github/workflows/kompiliertest.yml` (neu): derselbe Kompiliertest für den GitHub-Spiegel
+- `.github/workflows/test-dkms.yml` (entfernt, 27.12.2026): Der Upstream-Workflow baute den Installer aus einer geheimen Download-Adresse, prüfte Kernel 6.14 bis 6.19 und reagierte nur auf Branches, die es hier nicht gibt. Ändert der Upstream die Datei, meldet der Merge einen Konflikt; die Datei bleibt entfernt.
 - `README.md`: seit 27.12.2026 eigene, deutsche Fassung für den Stand dieses Forks. Bei einem Upstream-Merge bleibt die eigene Fassung; Änderungen der Upstream-README nur lesen und bei Bedarf von Hand übernehmen.
-- `verify_build.sh` und GitHub-Workflow: unverändert vom Upstream und damit auf dem Stand älterer Versionen. Der Workflow ist in GitLab wirkungslos.
+- `verify_build.sh`: unverändert vom Upstream und damit auf dem Stand älterer Versionen.
 
 ### Kernelmodul gegen Synologys 0.12.12
 
@@ -126,3 +128,5 @@ Grenzen und Betrieb:
 - `.gitlab-ci.yml` baut das Modul für jeden Kernel aus den Listen `KERNEL`: bei Änderungen an `build-tools/patches/synosnap/` oder der CI-Datei selbst, dazu jederzeit von Hand oder per Zeitplan.
 - Bestanden ist der Test, wenn `synosnap.ko` entsteht und `modinfo` als `vermagic` den Zielkernel nennt. Das Bau-Log hängt als Artefakt am Job.
 - Die Images sind mit Digest gebunden und werden von Hand angehoben.
+- `.github/workflows/kompiliertest.yml` ist derselbe Test für den GitHub-Spiegel: gleiche Kernel, Images, Prüfsumme und Bauschritte, auf GitHubs Rechnern. Er läuft bei Änderungen am Modul oder am Workflow auf `main`, bei Pull Requests und von Hand; einen Zeitplan hat er nicht. Das Bau-Log steht im letzten Schritt des Laufs. Die Checkout-Action ist an einen Commit gebunden (v7.0.1).
+- Beide Dateien gleich halten: Kernel, Images und Bauschritte bei jeder Änderung in beiden nachziehen. GitLab führt den GitHub-Workflow nicht aus und umgekehrt.

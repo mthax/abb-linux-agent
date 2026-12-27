@@ -1,5 +1,6 @@
 # 2026-12-27
 
+- Kompiliertest für den GitHub-Spiegel (Auftrag Manuel): `.github/workflows/kompiliertest.yml` neu, mit denselben Kerneln, Images und Bauschritten wie `.gitlab-ci.yml`; der Upstream-Workflow `test-dkms.yml` ist entfernt. Abzeichen in der `README.md`, Regel zum Gleichhalten in `AGENTS.md`, Einzelheiten in `FORK.md`. Noch nicht gelaufen. `.gitlab-ci.yml` ist unverändert.
 - `LICENSE` ergänzt (Auftrag Manuel, AB11): unveränderter Text der GNU General Public License Version 2 von gnu.org. `README.md`, `FORK.md` und `TODO.md` verweisen darauf.
 - GitHub-Spiegel läuft (von Manuel in GitLab eingerichtet): `main` und die vier Upstream-Tags stehen bei GitHub auf demselben Stand wie in GitLab. `FORK.md` und `AGENTS.md` von „vorgesehen“ auf „eingerichtet“ umgestellt.
 - Öffentliche Spiegelung nach GitHub vorbereitet (Auftrag Manuel): Regel gegen Homelab-Details in `AGENTS.md`, Hinweis auf den Spiegel in `FORK.md`. Arbeitsbaum und alle eigenen Commits vorher auf Hostnamen, Adressen und Zugangsdaten durchsucht, ohne Treffer.
