@@ -2865,8 +2865,11 @@ static int elastio_snap_get_file_extents(struct file *filp, struct fiemap_extent
 	elastio_snap_mm_lock(task->mm);
 
 	start_addr = elastio_snap_get_unmapped_area(NULL, 0, cow_ext_buf_size, 0, VM_READ | VM_WRITE);
-	if (IS_ERR_VALUE(start_addr))
+	if (IS_ERR_VALUE(start_addr)) {
+		//do not leave with the mmap lock of the calling process held
+		elastio_snap_mm_unlock(task->mm);
 		return start_addr; // returns -EPERM if failed
+	}
 
 	// we must give fiemap() a userspace buffer, so we
 	// brutally impose pages to the parent process
