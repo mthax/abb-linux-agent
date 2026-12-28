@@ -1,6 +1,6 @@
 # Anleitung: von null bis zur geprüften Sicherung
 
-Diese Anleitung führt Schritt für Schritt vom leeren Rechner bis zur ersten geprüften Sicherung. Sie gilt für Release 1.0 (Agent 3.2.4-5568, Kernelmodul `synosnap` 0.12.1201) auf Proxmox VE, Proxmox Backup Server, Debian und Ubuntu.
+Diese Anleitung führt Schritt für Schritt vom leeren Rechner bis zur ersten geprüften Sicherung. Sie gilt für Release 1.0.1 (Agent 3.2.4-5568, Kernelmodul `synosnap` 0.12.1202) auf Proxmox VE, Proxmox Backup Server, Debian und Ubuntu.
 
 Was mit diesem Stand getestet ist und was nicht, steht in der [README](README.md#getestet). Schritte, die hier beschrieben, aber von uns noch nicht getestet sind, sind als solche markiert.
 
@@ -85,7 +85,7 @@ Werkzeuge und Quellen holen:
 
 ```bash
 sudo apt install git unzip
-git clone --branch v1.0 https://github.com/mthax/abb-linux-agent.git
+git clone --branch v1.0.1 https://github.com/mthax/abb-linux-agent.git
 cd abb-linux-agent
 ```
 
@@ -140,13 +140,13 @@ sudo dmesg | tail -20
 
 | Prüfung | Erwartet |
 |---|---|
-| `dpkg -l` | beide Pakete mit `ii`: `synosnap` 0.12.1201 und `synology-active-backup-business-linux-service` 3.2.4-5568 |
-| `dkms status` | `synosnap/0.12.1201, <Kernel>, x86_64: installed` für den laufenden Kernel |
-| Modulversion | `0.12.1201` |
+| `dpkg -l` | beide Pakete mit `ii`: `synosnap` 0.12.1202 und `synology-active-backup-business-linux-service` 3.2.4-5568 |
+| `dkms status` | `synosnap/0.12.1202, <Kernel>, x86_64: installed` für den laufenden Kernel |
+| Modulversion | `0.12.1202` |
 | Dienst | `active` |
 | Kernel-Log | `module verification failed … tainting kernel` ist erwartet, weil das Modul nicht signiert ist. Sonst keine Fehler |
 
-Steht bei `dkms status` kein `installed`, ist der Bau gescheitert. Das Protokoll liegt unter `/var/lib/dkms/synosnap/0.12.1201/build/make.log`.
+Steht bei `dkms status` kein `installed`, ist der Bau gescheitert. Das Protokoll liegt unter `/var/lib/dkms/synosnap/0.12.1202/build/make.log`.
 
 ## 7. Mit dem NAS verbinden
 
@@ -240,7 +240,7 @@ Danach noch eine Sicherung laufen lassen.
 |---|---|
 | `build.sh` bricht mit einer Prüfsumme ab | falsche Version des Originals geladen |
 | Installer endet mit einem Fehler von `apt` | Paketquellen des Rechners; auf Proxmox muss eine Quelle mit `proxmox-headers-<Kernel>` eingerichtet sein |
-| `dkms status` ohne `installed` | `/var/lib/dkms/synosnap/0.12.1201/build/make.log`; fehlt `System.map` oder passt der Kernel nicht |
+| `dkms status` ohne `installed` | `/var/lib/dkms/synosnap/0.12.1202/build/make.log`; fehlt `System.map` oder passt der Kernel nicht |
 | Modul lädt nicht | `sudo modprobe synosnap`, dann `sudo dmesg \| tail`; bei Secure Boot siehe [FORK.md](FORK.md#proxmox) |
 | `abb-cli -c` findet das NAS nicht | Port 5510, Firewall, Adresse; QuickConnect geht nicht |
 | `abb-cli` meldet einen Fehler am Dienst | `sudo systemctl restart synology-active-backup-business-linux-service` |
