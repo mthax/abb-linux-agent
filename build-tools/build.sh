@@ -7,7 +7,7 @@
 #
 # Output: install.run in current directory (or $OUTPUT_DIR if set)
 #
-# Requirements: dpkg-deb, tar, gzip, makeself (optional, falls back to manual)
+# Requirements: dpkg-deb, tar (GNU), gzip
 # Must run on Linux (or WSL).
 
 set -euo pipefail
@@ -22,6 +22,12 @@ SYNOSNAP_VERSION="0.12.1206"
 ORIG_SYNOSNAP_VERSION="0.12.12"
 ORIG_AGENT_SHA256="4c77380a1ba955e2bf456e71d8ceff521b24c31b19768109978d502e3456f332"
 ORIG_SYNOSNAP_SHA256="e26ee642caaf33c164595537aabae1c10b5b46d3ef6ef23c3c7b81d7851dfbf9"
+# Reproduzierbarer Build (AB9): Derselbe Stand soll bitgleich dasselbe install.run ergeben, egal wann, wo und von wem
+# gebaut wird. Dafuer gelten ein fester Zeitstempel (Tag des Synology-Originals, 21.12.2026 UTC; dpkg-deb liest
+# SOURCE_DATE_EPOCH selbst), ein fester Packer mit einem Thread und unten ein sortiertes tar ohne Besitzer und Bauzeit.
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-1797811200}"
+export DPKG_DEB_THREADS_MAX=1
+DEB_BUILD_OPTS=(--root-owner-group -Zxz -z6)
 OUTPUT_DIR="${OUTPUT_DIR:-$(pwd)}"
 TEMP_DIR="${TEMP_DIR:-/tmp}"
 
@@ -158,7 +164,7 @@ sed -i "s|sed -i '/AUTOINSTALL=\"yes\"/d' /usr/src/|# sed -i '/AUTOINSTALL=\"yes
 
 # Build the patched synosnap DEB
 PATCHED_SYNOSNAP_DEB="$WORKDIR/synosnap-${SYNOSNAP_VERSION}.deb"
-dpkg-deb --root-owner-group -b "$SNAP_WORK/repack" "$PATCHED_SYNOSNAP_DEB"
+dpkg-deb "${DEB_BUILD_OPTS[@]}" -b "$SNAP_WORK/repack" "$PATCHED_SYNOSNAP_DEB"
 ok "Built patched synosnap DEB"
 
 # --- Step 3: Repackage agent DEB, only the driver version in DRIVER_INFO changes ---
@@ -178,7 +184,7 @@ grep -qF "\"version\": \"${SYNOSNAP_VERSION}\"" "$DRIVER_INFO" || fail "DRIVER_I
 
 # Build the patched agent DEB
 PATCHED_AGENT_DEB="$WORKDIR/Synology Active Backup for Business Agent-${AGENT_VERSION}.deb"
-dpkg-deb --root-owner-group -b "$AGENT_WORK/repack" "$PATCHED_AGENT_DEB"
+dpkg-deb "${DEB_BUILD_OPTS[@]}" -b "$AGENT_WORK/repack" "$PATCHED_AGENT_DEB"
 ok "Built patched agent DEB (version ${AGENT_VERSION})"
 
 # --- Step 4: Build the install.run self-extracting archive ---
@@ -214,20 +220,20 @@ sed 's/\r//' "$PATCHES_DIR/variables.sh" > "$PAYLOAD_DIR/variables.sh"
 cp "$PATCHED_SYNOSNAP_DEB" "$PAYLOAD_DIR/synosnap-${SYNOSNAP_VERSION}.deb"
 cp "$PATCHED_AGENT_DEB" "$PAYLOAD_DIR/Synology Active Backup for Business Agent-${AGENT_VERSION}.deb"
 
+# Feste Rechte im Installer: sonst haengen sie davon ab, wie das Original ausgepackt wurde (AB9)
+chmod 0755 "$PAYLOAD_DIR" "$PAYLOAD_DIR/install.sh" "$PAYLOAD_DIR/dkms_common.postinst"
+chmod 0644 "$PAYLOAD_DIR/kernel_packages.sh" "$PAYLOAD_DIR/agent_driver_info.sh" "$PAYLOAD_DIR/variables.sh" "$PAYLOAD_DIR"/*.deb
+
 OUTPUT_FILE="$OUTPUT_DIR/install.run"
 
-# Try makeself first, fall back to manual tar+shell approach
-if command -v makeself &>/dev/null; then
-    info "Using makeself..."
-    makeself --gzip "$PAYLOAD_DIR" "$OUTPUT_FILE" \
-        "Synology Active Backup for Business Agent ${AGENT_VERSION}" \
-        ./install.sh
-else
-    info "makeself not found, building archive manually..."
-    PAYLOAD_TAR="$WORKDIR/payload.tar.gz"
-    (cd "$PAYLOAD_DIR" && tar czf "$PAYLOAD_TAR" .)
+# Immer das eigene Format, nie makeself: makeself schreibt Datum und eigene Kopfzeilen hinein, und das Ergebnis hinge
+# davon ab, ob es auf dem Baurechner installiert ist (AB9).
+# Feste Reihenfolge, Zeit und Besitzer im Archiv; gzip -n laesst Name und Zeit im Kopf weg.
+PAYLOAD_TAR="$WORKDIR/payload.tar.gz"
+(cd "$PAYLOAD_DIR" && LC_ALL=C tar --sort=name --format=gnu --mtime="@${SOURCE_DATE_EPOCH}" \
+    --owner=0 --group=0 --numeric-owner -cf - . | gzip -n > "$PAYLOAD_TAR")
 
-    cat > "$OUTPUT_FILE" << 'HEADER'
+cat > "$OUTPUT_FILE" << 'HEADER'
 #!/bin/bash
 # Synology Active Backup for Business Agent - Patched installer
 # Kernel 6.15-7.3 patches (3.2.4-5568, synosnap 0.12.1206)
@@ -254,12 +260,12 @@ exit $RET
 __ARCHIVE_BELOW__
 HEADER
 
-    cat "$PAYLOAD_TAR" >> "$OUTPUT_FILE"
-    chmod +x "$OUTPUT_FILE"
-fi
+cat "$PAYLOAD_TAR" >> "$OUTPUT_FILE"
+chmod 0755 "$OUTPUT_FILE"
 
 ok "Created: $OUTPUT_FILE"
 ls -lh "$OUTPUT_FILE"
+info "SHA-256: $(sha256sum "$OUTPUT_FILE" | cut -d' ' -f1)"
 
 echo ""
 info "Done! Deploy with:  sudo bash install.run"
