@@ -2813,8 +2813,12 @@ static struct vm_area_struct *elastio_snap_vm_area_allocate(struct mm_struct *mm
 	return vma;
 }
 
+//only for a vma that never made it into the mm; once insert_vm_struct() succeeded, vm_munmap() frees it
 static void elastio_snap_vm_area_free(struct vm_area_struct *vma)
 {
+#ifdef HAVE_VM_AREA_STRUCT_VM_LOCK
+	kmem_cache_free(*vma_lock_cache, vma->vm_lock);
+#endif
 	kmem_cache_free(*vm_area_cache, vma);
 }
 
@@ -2900,8 +2904,9 @@ static int elastio_snap_get_file_extents(struct file *filp, struct fiemap_extent
 	if (!pg) {
 		ret = -ENOMEM;
 		LOG_ERROR(ret, "alloc_page() failed");
-		elastio_snap_vm_area_free(vma);
+		//the vma is linked into the mm by now: unmap it like the regular exit does, never free it directly
 		elastio_snap_mm_unlock(task->mm);
+		vm_munmap(start_addr, cow_ext_buf_size);
 		return ret;
 	}
 
@@ -2910,9 +2915,10 @@ static int elastio_snap_get_file_extents(struct file *filp, struct fiemap_extent
 	if (ret < 0) {
 		LOG_ERROR(ret, "remap_pfn_range() failed");
 		ClearPageReserved(pg);
-		__free_pages(pg, get_order(cow_ext_buf_size));
-		elastio_snap_vm_area_free(vma);
+		//same as above: the vma is linked into the mm, so unmap it before the pages go away
 		elastio_snap_mm_unlock(task->mm);
+		vm_munmap(start_addr, cow_ext_buf_size);
+		__free_pages(pg, get_order(cow_ext_buf_size));
 		return ret;
 	}
 
