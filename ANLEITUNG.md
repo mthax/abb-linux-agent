@@ -184,7 +184,7 @@ sudo dmesg -w
 | Kernel-Log | keine Fehler außer der unten genannten Zeile |
 | NAS | die Version erscheint in der Aufgabe als erfolgreich |
 
-Bekannte Auffälligkeit: Am Ende steht im Kernel-Log `device specified is not in active snapshot mode: -22` und im Protokoll des Agenten `Failed to transition`. Das ist nur eine Meldung, die Sicherung ist trotzdem vollständig, und die nächste läuft inkrementell.
+Bis Release 1.0 stand am Ende im Kernel-Log `device specified is not in active snapshot mode: -22` und im Protokoll des Agenten `Failed to transition`. Das war nur eine Meldung; seit Release 1.0.1 entfallen die Zeilen. Auf einem Host mit Containern kann vereinzelt `failed to find the dentry in current mount namespace: -2` im Kernel-Log stehen, ohne Auswirkung auf die Sicherung (siehe [README](README.md#getestet)).
 
 Unsere Messwerte zur Einordnung: 16 GB in rund drei Minuten, 251 GB in rund neun Minuten. Die Last auf dem Rechner stieg dabei spürbar.
 
@@ -203,11 +203,11 @@ sudo grep -E 'CBT context|changed bitmap' /opt/Synology/ActiveBackupforBusiness/
 | `Initializing CBT context … based on …`, danach kein Fehler | inkrementell über die Änderungsverfolgung des Moduls |
 | `failed to get changed bitmap` | diese Sicherung lief als Vollsicherung. Direkt nach einem Wechsel des Moduls ist das erwartet, sonst nicht |
 
-Getestet unter Ubuntu 26.04, auf Proxmox noch nicht.
+Getestet unter Ubuntu 26.04, auf Proxmox Backup Server 4 und auf Proxmox VE 9.
 
 ## 10. Wiederherstellung testen
 
-**Mit diesem Fork noch nicht getestet.** Eine Sicherung ist erst belegt, wenn sich daraus etwas zurückholen lässt. Synology bietet zwei Wege:
+**Mit diesem Fork nicht getestet und nicht geplant** (Begründung in der [README](README.md#getestet)); den Test macht jeder auf dem eigenen System. Eine Sicherung ist erst belegt, wenn sich daraus etwas zurückholen lässt. Synology bietet zwei Wege:
 
 - Einzelne Dateien und Ordner: über das [Active Backup for Business Portal](https://kb.synology.com/en-global/DSM/help/ActiveBackup/activebackupforbusinessportal?version=7) auf dem NAS, zurück an den alten Ort oder als Download. Als erster Test genügt eine einzelne Datei, deren Inhalt man mit dem Original vergleicht.
 - Der ganze Rechner oder ein Volume: nur mit Synologys Wiederherstellungsmedium für Linux (ISO), siehe [Admin Guide, Wiederherstellung](https://kb.synology.com/en-eu/UG/Synology_ABB_admin_guide_Linux/5). Den Test auf einer leeren Test-VM machen, nicht auf dem Original.

@@ -16,7 +16,7 @@ Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür ba
 | Wofür | Proxmox VE, Proxmox Backup Server sowie Debian und Ubuntu mit Kernel über 6.14 |
 | Gesichert | ext2, ext3, ext4 und XFS, auch auf LVM. **Nicht ZFS, nicht Btrfs**; auf Proxmox also das System des Hosts, nicht die Gäste ([Einzelheiten](#unterstützte-dateisysteme)) |
 | Stand | Release 1.0.5: Synology-Agent 3.2.4-5568 vom 21.12.2026 mit unveränderten Programmen, Kernelmodul `synosnap` 0.12.1206 |
-| Getestet | Installation und Sicherung auf Proxmox Backup Server 4 und Ubuntu 26.04; Wiederherstellung noch nicht ([Einzelheiten](#getestet)) |
+| Getestet | Installation, Voll- und inkrementelle Sicherung auf Proxmox VE 9, Proxmox Backup Server 4 und Ubuntu 26.04, Neustart auf Proxmox Backup Server 4; die Wiederherstellung nicht ([Einzelheiten](#getestet)) |
 
 ## Schnellstart
 
@@ -62,7 +62,7 @@ Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork änd
 
 ## Getestet
 
-Stand 28.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.0.1 bis 1.0.5 ändern am Modul nur die Antwort auf einen doppelten `IOCTL_TRANSITION_INC`, Fehlerzweige (Zählung nach einem Lesefehler, Freigabe einer Sperre, Aufräumen eines Speicherbereichs) und den Download des Debug-Pakets in `genconfig.sh`; sie sind darüber hinaus nicht eigens getestet.
+Stand 29.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.0.1 bis 1.0.5 ändern am Modul nur die Antwort auf einen doppelten `IOCTL_TRANSITION_INC`, Fehlerzweige (Zählung nach einem Lesefehler, Freigabe einer Sperre, Aufräumen eines Speicherbereichs) und den Download des Debug-Pakets in `genconfig.sh`. Im Betrieb belegt sind davon Release 1.0.3 (Proxmox Backup Server 4) und der Stand von Release 1.0.5 (Proxmox VE 9), siehe Tabelle; die geänderten Fehlerzweige selbst sind nur am Quelltext geprüft, der Download des Debug-Pakets nur mit Attrappen.
 
 **Vor dem produktiven Einsatz selbst testen:** zuerst auf einem Rechner installieren, der sich zurücksetzen lässt (Snapshot oder Sicherung), dort sichern und eine Wiederherstellung prüfen.
 
@@ -95,7 +95,10 @@ Noch nicht getestet:
 
 Nicht getestet und nicht geplant: die Wiederherstellung, weder einzelner Dateien noch des ganzen Rechners. Zu viel hängt dabei von Hardware, Startverfahren und Aufbau der Datenträger ab; ein Test hier würde nur einen kleinen Teil der Fälle abdecken. Wer sich auf die Sicherung verlassen will, prüft die Wiederherstellung auf dem eigenen System.
 
-Bekannte Auffälligkeit: Nach der Sicherung fordert der Agent den Wechsel in den inkrementellen Modus zweimal an. Den zweiten Aufruf lehnt das Modul ab, wie Synologys Original. Im Kernel-Log steht dann `device specified is not in active snapshot mode: -22`, im Protokoll des Agenten `Failed to transition`. Die Sicherung wird trotzdem als abgeschlossen gemeldet, und die folgende Sicherung läuft inkrementell. Es ist also nur eine Meldung im Protokoll.
+Bekannte Auffälligkeiten:
+
+- Bis Release 1.0 lehnte das Modul den zweiten Wechsel in den inkrementellen Modus ab, den der Agent nach jeder Sicherung anfordert, wie Synologys Original. Im Kernel-Log stand dann `device specified is not in active snapshot mode: -22`, im Protokoll des Agenten `Failed to transition`. Das war nur eine Meldung; seit Release 1.0.1 meldet das Modul Erfolg, die Zeilen entfallen (mit Release 1.0.3 belegt).
+- Auf einem Host mit Containern (Proxmox VE) schreibt das Modul vereinzelt `failed to find the dentry in current mount namespace: -2` ins Kernel-Log. Die Zeile entsteht, wenn ein Dateisystem aus einem anderen Mount-Namensraum auf nur lesend umgehängt wird; der Aufruf geht danach unverändert an den Kernel. Auf die Sicherung des Hosts hatte das keine Auswirkung.
 
 ## Kompiliertest
 
@@ -119,6 +122,8 @@ Der Kompiliertest baut das Modul per DKMS gegen diese Kernel, ohne den Synology-
 - **Neuere Kernel:** `freeze_super()` mit drittem Argument (ab 6.17), kein eigenes Flag mehr auf Bit 28 von `bio->bi_opf` (der Kernel belegt es selbst; in 6.17 und 6.18 führte das zu beschädigten Dateien), Ersatz für `strncpy()` (fehlt ab 7.3).
 - **Eigene Modulversion:** `0.12.1206` statt `0.12.12`, damit dpkg und DKMS das Modul von Synologys Original unterscheiden.
 - **Geprüfte Eingabe:** Der Build bricht ab, wenn der Original-Installer nicht die erwartete Fassung ist.
+- **Korrekturen am Modul (Releases 1.0.1 bis 1.0.5):** keine Fehlermeldung mehr beim zweiten Wechsel in den inkrementellen Modus, drei Fehlerzweige berichtigt (Zählung nach einem Lesefehler, Freigabe einer Sperre, Aufräumen eines Speicherbereichs), und `genconfig.sh` lädt das Debug-Paket über `apt-get download` mit Echtheitsprüfung.
+- **Installer:** Der Agent wird auch bei gleicher Agentenversion neu installiert, wenn sich nur das Modul geändert hat; der Build ist reproduzierbar.
 
 Alle Änderungen mit Fundstellen, das Versionsschema und der Abgleich mit dem Upstream stehen in [FORK.md](FORK.md).
 
@@ -132,7 +137,7 @@ Alle Änderungen mit Fundstellen, das Versionsschema und der Abgleich mit dem Up
 
 ## Bauen
 
-Voraussetzungen für `build-tools/build.sh`: Linux mit `dpkg-deb`, `tar`, `gzip` und `sha256sum`; Der Build ist reproduzierbar: Derselbe Stand ergibt aus demselben Original bitgleich dasselbe `install.run`, das Skript gibt am Ende dessen SHA-256-Summe aus. Gebaut werden kann auf dem Zielrechner oder auf einem anderen Rechner; dann `install.run` hinüberkopieren.
+Voraussetzungen für `build-tools/build.sh`: Linux mit `dpkg-deb`, `tar`, `gzip` und `sha256sum`. Der Build ist reproduzierbar: Derselbe Stand ergibt aus demselben Original bitgleich dasselbe `install.run`, das Skript gibt am Ende dessen SHA-256-Summe aus. Gebaut werden kann auf dem Zielrechner oder auf einem anderen Rechner; dann `install.run` hinüberkopieren.
 
 Das Skript:
 
