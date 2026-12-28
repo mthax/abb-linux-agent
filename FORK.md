@@ -70,7 +70,7 @@ Die Version steht an mehreren Stellen und wird beim Bauen nicht aus einer Quelle
 - `build-tools/patches/synosnap/dkms.conf`: `PACKAGE_VERSION`; nur der Kompiliertest liest sie hier. `build.sh` übernimmt die Datei nicht, sondern setzt die Version in der `dkms.conf` aus dem Synology-Paket.
 - `DRIVER_INFO` im Agentenpaket: setzt `build.sh`. Ist das Modul nicht geladen, ruft der Agent `dkms install synosnap/<diese Version>` auf und gibt auf, wenn das scheitert.
 
-Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, lässt `install.sh` den installierten Agenten stehen, und dort bleibt die alte Version in `DRIVER_INFO`. Dann die Datei auf dem Host anpassen (`/opt/Synology/ActiveBackupforBusiness/data/DRIVER_INFO`) oder den Agenten neu installieren.
+Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, ließe Synologys `install.sh` den installierten Agenten stehen, und dort bliebe die alte Version in `DRIVER_INFO`. Seit Release 1.0.1 fängt der Installer das ab: `agent_driver_info.sh` installiert das Agentenpaket bei gleicher Build-Nummer neu, wenn die `DRIVER_INFO` auf dem Rechner eine andere Modulversion nennt. Ein neuerer Agent bleibt unangetastet.
 
 ## Eigene Abweichungen
 
@@ -80,6 +80,8 @@ Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, lässt `install.s
 - `build-tools/build.sh`: baut auf 3.2.4-5568 auf und bricht ab, wenn eine der beiden Original-DEBs nicht die hinterlegte SHA-256-Summe hat. Am Agenten ändert es nur die Treiberversion in `DRIVER_INFO`; die Ersetzung der Build-Nummer in den Programmen (Upstream) ist entfallen.
 - `build-tools/build.sh`: ersetzt beim Packen in Synologys `install.sh` die Zeile `packages=(linux-headers-$(uname -r) dkms make)` durch das Einbinden von `kernel_packages.sh`. Steht sie im Original nicht genau einmal, bricht der Build ab.
 - `build-tools/build.sh`: setzt `umask 022` und vergibt für die Modulquellen feste Rechte (`0644`, `genconfig.sh` `0755`) statt sie per `chmod --reference` aus dem Checkout zu übernehmen; sonst hingen die Rechte im Paket von der umask beim Klonen und Bauen ab (AB25, 28.12.2026).
+- `build-tools/build.sh`: bindet in Synologys `install.sh` direkt nach `kernel_packages.sh` die Datei `agent_driver_info.sh` ein und bricht ab, wenn die Funktion `check_and_install_service` im Original fehlt (28.12.2026).
+- `build-tools/patches/agent_driver_info.sh` (neu, 28.12.2026): umhüllt `check_and_install_service` aus `install.sh`; Synologys Fassung läuft zuerst unverändert, danach wird das Agentenpaket bei gleicher Build-Nummer neu installiert, wenn `DRIVER_INFO` eine andere Modulversion nennt.
 - `build-tools/patches/kernel_packages.sh` (neu): Paketliste des Installers, mit eigenem Zweig für Proxmox
 - `.gitlab-ci.yml` (neu): Kompiliertest des Moduls gegen die eingesetzten Kernel
 - `.github/workflows/kompiliertest.yml` (neu): derselbe Kompiliertest für den GitHub-Spiegel
