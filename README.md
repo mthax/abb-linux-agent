@@ -82,13 +82,14 @@ Stand 28.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.
 
 Noch nicht getestet:
 
-- Wiederherstellung, weder einzelner Dateien noch des ganzen Rechners
 - Neustart mit dem Modul im Initramfs
 - Kernel-Update mit Neubau durch DKMS
 - Installation auf Proxmox VE
 - XFS, ext2 und ext3
 - Secure Boot
 - Deinstallation
+
+Nicht getestet und nicht geplant: die Wiederherstellung, weder einzelner Dateien noch des ganzen Rechners. Zu viel hängt dabei von Hardware, Startverfahren und Aufbau der Datenträger ab; ein Test hier würde nur einen kleinen Teil der Fälle abdecken. Wer sich auf die Sicherung verlassen will, prüft die Wiederherstellung auf dem eigenen System.
 
 Bekannte Auffälligkeit: Nach der Sicherung fordert der Agent den Wechsel in den inkrementellen Modus zweimal an. Den zweiten Aufruf lehnt das Modul ab, wie Synologys Original. Im Kernel-Log steht dann `device specified is not in active snapshot mode: -22`, im Protokoll des Agenten `Failed to transition`. Die Sicherung wird trotzdem als abgeschlossen gemeldet, und die folgende Sicherung läuft inkrementell. Es ist also nur eine Meldung im Protokoll.
 
@@ -186,6 +187,7 @@ verify_build.sh             prüft ein gebautes install.run gegen den Checkout u
 
 - Der Kernel bietet Modulen keine stabile Schnittstelle. Jede neue Kernelversion kann dazu führen, dass das Modul nicht mehr baut oder falsch arbeitet. Vor einem Kernel-Update den Kompiliertest um den neuen Kernel ergänzen.
 - Das Modul greift tief in die Verarbeitung von Schreibzugriffen ein, bildet interne Kernelstrukturen nach und ruft Kernelfunktionen über Adressen aus der `System.map` auf. Fehler dort findet kein Compiler; sie können den Rechner einfrieren oder Daten beschädigen.
+- Unter Schreiblast hält das Modul die alten Daten im Arbeitsspeicher, bis sie in der COW-Datei stehen; eine Obergrenze gibt es nicht, es gibt den Snapshot erst unter 5 % verfügbarem Speicher auf. Liegt eine Swap-Datei auf dem gesicherten Volume, braucht jede ausgelagerte Seite zuerst weiteren Speicher. Ein Rechner mit knappem Speicher kann sich so während der Sicherung festlaufen. Aus dem Quelltext hergeleitet und als Erklärung für einen früheren Hänger vermutet, nicht belegt. Abhilfe: genug Arbeitsspeicher, oder den Swap auf ein Volume legen, das nicht gesichert wird.
 - Baut das Modul gegen einen neu installierten Kernel nicht, kann die Einrichtung des Kernelpakets scheitern und `apt` mit Fehler enden.
 
 ## Herkunft und Mitwirkende
