@@ -27,19 +27,28 @@ fi
 # the debug linux kernel package and extract it from there
 deb_extract_system_map() {
 	LINUX_IMAGE_DBG="linux-image-$KERNEL_VERSION-dbg"
-	URL=$(sudo apt-get download --print-uris linux-image-$KERNEL_VERSION-dbg | awk -F\' {'print $2'})
-	echo "Downloading $LINUX_IMAGE_DBG from $URL..."
-	if ! wget -q "$URL"; then
+	# Let apt fetch the package itself: it checks it against the signed index of the
+	# configured repositories. Fetching the bare URI with wget skipped that check.
+	echo "Downloading $LINUX_IMAGE_DBG..."
+	if ! apt-get download "$LINUX_IMAGE_DBG"; then
 		echo "Could not download $LINUX_IMAGE_DBG"
+		rm -f linux-image-$KERNEL_VERSION-dbg*.deb
 		return 1
 	fi
 
 	echo "Unpacking..."
-	ar x linux-image-$KERNEL_VERSION-dbg*.deb || return 2
+	# on failure, do not leave the package or its parts behind in the build directory
+	if ! ar x linux-image-$KERNEL_VERSION-dbg*.deb; then
+		rm -f control.tar.xz data.tar.xz linux-image-$KERNEL_VERSION-dbg*.deb debian-binary
+		return 2
+	fi
 	rm -f control.tar.xz linux-image-$KERNEL_VERSION-dbg*.deb debian-binary
 
 	echo "Processing. This may take a while..."
-	tar -xvf data.tar.xz -C / "./usr/lib/debug/boot/System.map-$KERNEL_VERSION" || return 3
+	if ! tar -xvf data.tar.xz -C / "./usr/lib/debug/boot/System.map-$KERNEL_VERSION"; then
+		rm -f data.tar.xz
+		return 3
+	fi
 	rm -f data.tar.xz
 	echo "Done."
 
