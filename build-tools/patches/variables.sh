@@ -1,5 +1,5 @@
-DATTOBD_PACKAGE="synosnap-0.12.1201.deb"
-DATTOBD_VERSION="0.12.1201"
+DATTOBD_PACKAGE="synosnap-0.12.1202.deb"
+DATTOBD_VERSION="0.12.1202"
 AGENT_PACKAGE="Synology Active Backup for Business Agent-3.2.4-5568.deb"
 AGENT_VERSION="5568"
 AGENT_PACKAGE_NAME="synology-active-backup-business-linux-service"

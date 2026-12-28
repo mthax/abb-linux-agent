@@ -8,7 +8,7 @@ Eigenständig gepflegte Fassung. Überblick, Bauen und Installieren stehen in de
 |---|---|
 | Upstream | <https://github.com/Peppershade/abb-linux-agent>, Standard-Branch `master` |
 | Übernommener Stand | `d04e7ee` vom 11.06.2026 (jüngster Tag davor: `v3.2.0-5055`) |
-| Versionen | Agent 3.2.4-5568 (Nummer von Synology), Kernelmodul `synosnap` 0.12.1201 (eigene Nummer) |
+| Versionen | Agent 3.2.4-5568 (Nummer von Synology), Kernelmodul `synosnap` 0.12.1202 (eigene Nummer) |
 | Vorlage von Synology | Agent 3.2.4-5568 vom 21.12.2026 mit `synosnap` 0.12.12, seit 27.12.2026. Der Upstream beruht weiter auf 3.2.0-5053 mit `synosnap` 0.12.10; sein gepatchtes Modul heißt ebenfalls 0.12.12, ist aber ein anderer Treiber. |
 | Herkunft des Moduls | `dattobd` (Datto) → `elastio-snap` (Elastio, heute [Axcient](https://github.com/Axcient/elastio-snap)) → `synosnap` (Synology) |
 
@@ -20,7 +20,7 @@ Eigenständig gepflegte Fassung. Überblick, Bauen und Installieren stehen in de
 ## Branches und Remotes
 
 - `main`: eigener Stand. Upstream-Änderungen kommen per Merge hinein.
-- Releases: Tags der Form `v1.0` zählen die Stände dieses Forks (die Tags `v3.x` stammen vom Upstream). Den Tag in GitLab anlegen, der Spiegel überträgt ihn; erst danach das Release bei GitHub auf diesem Tag erstellen. Nie einen Tag direkt bei GitHub anlegen und nie ein `install.run` anhängen. Die Notizen nennen, was getestet ist und was nicht. Erstes Release: `v1.0` am 27.12.2026, zunächst als Vorabversion, nach Installation und erster Vollsicherung auf einem Proxmox Backup Server noch am selben Tag als reguläres Release veröffentlicht (Entscheidung Manuel; inkrementelle Sicherung, Wiederherstellung und Neustart waren da noch ungetestet).
+- Releases: Tags der Form `v1.0.1` (drei Stellen, seit 28.12.2026, Entscheidung Manuel: lieber oft kleine Releases) zählen die Stände dieses Forks; nur das erste Release heißt `v1.0`. Die letzte Stelle steigt bei jeder Korrektur, die mittlere bei einer neuen Synology-Basis oder neuen unterstützten Systemen (die Tags `v3.x` stammen vom Upstream). Den Tag in GitLab anlegen, der Spiegel überträgt ihn; erst danach das Release bei GitHub auf diesem Tag erstellen. Nie einen Tag direkt bei GitHub anlegen und nie ein `install.run` anhängen. Die Notizen nennen, was getestet ist und was nicht. Erstes Release: `v1.0` am 27.12.2026, zunächst als Vorabversion, nach Installation und erster Vollsicherung auf einem Proxmox Backup Server noch am selben Tag als reguläres Release veröffentlicht (Entscheidung Manuel; inkrementelle Sicherung, Wiederherstellung und Neustart waren da noch ungetestet).
 - Öffentlicher Spiegel: <https://github.com/mthax/abb-linux-agent> (seit 27.12.2026). Er wird nur vom GitLab-Projekt per Push-Mirror beschrieben; dort nichts direkt ändern. Dort läuft der Kompiliertest als GitHub Action (`.github/workflows/kompiliertest.yml`); Wiki ist abgeschaltet, Dokumentation steht nur im Repository.
 - `upstream`: GitHub, nur lesend. Die Push-URL ist absichtlich ungültig. In einem frischen Klon einrichten:
 
@@ -58,9 +58,9 @@ Neue Fassung des Synology-Installers als Grundlage übernehmen:
 ## Versionsnummern
 
 - **Agent:** Nummer von Synology, derzeit `3.2.4-5568`. Der Agent ist bis auf die Datei `DRIVER_INFO` unverändert.
-- **Modul:** `0.12.1201` = Synologys `0.12.12` plus zwei Stellen für die Fassung des Forks (`01`). Die nächste Fassung auf derselben Basis ist `0.12.1202`, auf einer Basis 0.12.13 wäre es `0.12.1301`.
+- **Modul:** `0.12.1202` = Synologys `0.12.12` plus zwei Stellen für die Fassung des Forks (`02`; `01` war Release 1.0). Die nächste Fassung auf derselben Basis ist `0.12.1203`, auf einer Basis 0.12.13 wäre es `0.12.1301`.
 - Eine vierte Stelle (`0.12.12.1`) geht nicht: Synologys `install.sh` vergleicht nur drei Felder und hielte das Modul für gleich alt. Dieselbe Nummer wie Synology geht auch nicht, weil dpkg und DKMS den Unterschied dann nicht erkennen.
-- **Folge:** Für `install.sh` ist `0.12.1201` neuer als jedes Original `0.12.x`. Ein späterer Original-Installer ersetzt das Modul also nicht, wohl aber den Agenten. Wer zu Synologys Treiber zurück will, entfernt vorher das Paket `synosnap`.
+- **Folge:** Für `install.sh` ist `0.12.1202` neuer als jedes Original `0.12.x`. Ein späterer Original-Installer ersetzt das Modul also nicht, wohl aber den Agenten. Wer zu Synologys Treiber zurück will, entfernt vorher das Paket `synosnap`.
 
 Die Version steht an mehreren Stellen und wird beim Bauen nicht aus einer Quelle abgeleitet:
 
@@ -79,6 +79,7 @@ Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, lässt `install.s
 - `.gitignore`: drei Muster für Entwicklungsumgebung, Synology Drive und macOS ergänzt
 - `build-tools/build.sh`: baut auf 3.2.4-5568 auf und bricht ab, wenn eine der beiden Original-DEBs nicht die hinterlegte SHA-256-Summe hat. Am Agenten ändert es nur die Treiberversion in `DRIVER_INFO`; die Ersetzung der Build-Nummer in den Programmen (Upstream) ist entfallen.
 - `build-tools/build.sh`: ersetzt beim Packen in Synologys `install.sh` die Zeile `packages=(linux-headers-$(uname -r) dkms make)` durch das Einbinden von `kernel_packages.sh`. Steht sie im Original nicht genau einmal, bricht der Build ab.
+- `build-tools/build.sh`: setzt `umask 022` und vergibt für die Modulquellen feste Rechte (`0644`, `genconfig.sh` `0755`) statt sie per `chmod --reference` aus dem Checkout zu übernehmen; sonst hingen die Rechte im Paket von der umask beim Klonen und Bauen ab (AB25, 28.12.2026).
 - `build-tools/patches/kernel_packages.sh` (neu): Paketliste des Installers, mit eigenem Zweig für Proxmox
 - `.gitlab-ci.yml` (neu): Kompiliertest des Moduls gegen die eingesetzten Kernel
 - `.github/workflows/kompiliertest.yml` (neu): derselbe Kompiliertest für den GitHub-Spiegel
@@ -97,11 +98,10 @@ Alle Änderungen gegenüber dem Original; Zeilen in `build-tools/patches/synosna
 | Direkte Schreibzugriffe in COW-Datei und Journal (`file_write_block()`, neu in 0.12.12) am Zeiger `sd_direct_bio` erkennen statt an Bit 28 | 1240, 2031–2033, 6007 | eigen |
 | `strncpy()` ersetzt, die Funktion gibt es in Kernel 7.3 nicht mehr | 1763, 1808, 1884, 1886, `nl_debug.c:34` | eigen |
 | Keine Fehlermeldung im Kernel-Log für nicht vorhandene Geräte und unbekannte ioctls; Rückgabewerte unverändert | 7353, 7459, 7572, 7594, 7743 | Upstream |
+| `IOCTL_TRANSITION_INC` meldet Erfolg statt `-EINVAL`, wenn das Gerät schon inkrementell läuft (Agent 3.2.4 ruft es nach jeder Sicherung zweimal auf); ein nicht aktives Gerät bleibt ein Fehler | `ioctl_transition_inc()` | Upstream |
 | Modulversion | `elastio-snap.h:19`, `dkms.conf:2` | eigen |
 
-Nicht übernommen ist die Upstream-Änderung, nach der `IOCTL_TRANSITION_INC` Erfolg statt `-EINVAL` meldet, wenn das Gerät schon inkrementell läuft: Sie ändert einen Rückgabewert, den der Agent auswertet, nur um Log-Meldungen zu sparen, und ist mit Agent 3.2.4 nicht getestet. Hier gilt Synologys Verhalten.
-
-Ebenfalls nicht übernommen ist der Rückfall des Upstreams auf `/proc/kallsyms` in `genconfig.sh`: Er kann beim Bau für einen nicht laufenden Kernel falsche Adressen einbauen. Es gilt Synologys Original: Fehlt die `System.map` eines nicht laufenden Kernels, versucht es, ein Debug-Paket zu laden, und bricht ab, wenn das scheitert.
+Nicht übernommen ist der Rückfall des Upstreams auf `/proc/kallsyms` in `genconfig.sh`: Er kann beim Bau für einen nicht laufenden Kernel falsche Adressen einbauen. Es gilt Synologys Original: Fehlt die `System.map` eines nicht laufenden Kernels, versucht es, ein Debug-Paket zu laden, und bricht ab, wenn das scheitert.
 
 Zu Bit 28: Der Kernel belegt es selbst, in 6.17 und 6.18 mit `REQ_P2PDMA`, in 6.16 und ab 6.19 mit `REQ_NOUNMAP`. Die vom Upstream beschriebene Datenkorruption betrifft 6.17 und 6.18; in den übrigen Kerneln ist die Belegung trotzdem falsch.
 
