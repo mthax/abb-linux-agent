@@ -11,6 +11,8 @@
 # Must run on Linux (or WSL).
 
 set -euo pipefail
+# Feste Rechte im Paket, unabhaengig von der umask des Aufrufers (AB25)
+umask 022
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PATCHES_DIR="$SCRIPT_DIR/patches"
@@ -132,19 +134,20 @@ info "  Copying patched configure-tests..."
 for f in "$PATCHES_DIR/synosnap/configure-tests/feature-tests/"*; do
     dest="$SNAP_SRC/configure-tests/feature-tests/$(basename "$f")"
     sed 's/\r//' "$f" > "$dest"
-    chmod --reference="$f" "$dest" 2>/dev/null || true
+    chmod 0644 "$dest"
 done
 sed 's/\r//' "$PATCHES_DIR/synosnap/configure-tests/config-tests" \
     > "$SNAP_SRC/configure-tests/config-tests"
 sed 's/\r//' "$PATCHES_DIR/synosnap/configure-tests/symbol-tests" \
     > "$SNAP_SRC/configure-tests/symbol-tests"
+chmod 0644 "$SNAP_SRC/configure-tests/config-tests" "$SNAP_SRC/configure-tests/symbol-tests"
 
 info "  Copying patched source files..."
 for f in genconfig.sh includes.h main.c extract_mount_params.c extract_mount_params.h \
          elastio-snap.h nl_debug.c nl_debug.h Makefile; do
     sed 's/\r//' "$PATCHES_DIR/synosnap/$f" > "$SNAP_SRC/$f"
-    chmod --reference="$PATCHES_DIR/synosnap/$f" "$SNAP_SRC/$f" 2>/dev/null || true
-    [[ "$f" == *.sh ]] && chmod +x "$SNAP_SRC/$f"
+    # Rechte nicht aus dem Checkout uebernehmen: der haengt von der umask beim Klonen ab (AB25)
+    if [[ "$f" == *.sh ]]; then chmod 0755 "$SNAP_SRC/$f"; else chmod 0644 "$SNAP_SRC/$f"; fi
 done
 
 # Disable the Debian 12+ block in postinst that strips AUTOINSTALL="yes" from dkms.conf
