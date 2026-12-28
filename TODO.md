@@ -9,7 +9,7 @@ Von Manuel am 27.12.2026 gewählt, Umsetzung nach Fork und Doku.
 - [x] AB8 Kompiliertest des Moduls in GitLab-CI gegen die eingesetzten Kernel. Stand 27.12.2026: Pipeline laut Manuel durchgelaufen; derselbe Test läuft als GitHub Action im Spiegel, erster Lauf am 27.12.2026 für alle vier Kernel grün.
 - [x] AB14 Proxmox-Header im Installer. Stand 27.12.2026: auf einem Proxmox Backup Server 4 mit Kernel 7.3.9-1-pve installiert; Header, DKMS-Bau und Laden des Moduls ohne Fehler.
 - [ ] AB15 Modul gegen Kernel 7.3 bauen. Stand 27.12.2026: `strncpy()` ersetzt, das es in 7.3 nicht mehr gibt; Syntax und Symbole gegen die Proxmox-Header geprüft, Kompiliertest steht aus.
-- [ ] AB26 Zweiter Aufruf von `IOCTL_TRANSITION_INC` nach der Sicherung endet mit `-EINVAL` und einer Fehlerzeile im Agentenprotokoll. Geklärt am 28.12.2026: Die Folgesicherung läuft trotzdem inkrementell, es ist nur eine Logmeldung. Offen: entscheiden, ob die Upstream-Änderung (Erfolg melden) übernommen wird, damit die Fehlerzeile verschwindet (Modulversion dann 0.12.1202).
+- [ ] AB26 Zweiter Aufruf von `IOCTL_TRANSITION_INC` nach der Sicherung endet mit `-EINVAL` und einer Fehlerzeile im Agentenprotokoll. Geklärt am 28.12.2026: Die Folgesicherung läuft trotzdem inkrementell, es ist nur eine Logmeldung. Offen: entscheiden, ob die Upstream-Änderung (Erfolg melden) übernommen wird, damit die Fehlerzeile verschwindet (Modulversion dann 0.12.1202). Stand 28.12.2026: Upstream-Änderung übernommen (Erfolg statt `-EINVAL`), Modul 0.12.1202 für Release 1.0.1; Kompiliertest und Erprobung auf einem Rechner stehen aus.
 - [ ] AB9 Reproduzierbarer Build und nicht öffentliche Ablage von `install.run` mit Prüfsumme.
 
 ## Befunde der Analyse vom 27.12.2026
@@ -37,8 +37,8 @@ Nur Vorschläge, noch nicht beauftragt.
 
 ### Verbessern
 
-- [ ] AB10 `modinfo` zeigt 0.12.10 statt 0.12.12 (`elastio-snap.h`). Stand 27.12.2026: Version überall 0.12.1201, am gebauten Modul noch zu prüfen.
+- [x] AB10 `modinfo` zeigt 0.12.10 statt 0.12.12 (`elastio-snap.h`). Stand 27.12.2026: Version überall 0.12.1201, am gebauten Modul noch zu prüfen. Erledigt 28.12.2026: Paket und geladenes Modul melden 0.12.1201.
 - [x] AB11 `LICENSE`-Datei mit dem GPL-v2-Text ergänzt (27.12.2026).
-- [ ] AB12 `main.c`: nachgebaute interne Kernelstrukturen und Aufrufe über Symboladressen bei jedem neuen Kernel prüfen.
-- [ ] AB19 Basis auf Synology 3.2.4-5568 heben. Stand 27.12.2026: Kernel-Korrekturen auf den neuen Journal-Treiber übertragen; Kompiliertest grün, Installer am 27.12.2026 erstmals vollständig gebaut und gegen das Original geprüft; offen ist der Test von Snapshot, Aushängen und Sicherung.
+- [x] AB12 `main.c`: nachgebaute interne Kernelstrukturen und Aufrufe über Symboladressen bei jedem neuen Kernel prüfen. Stand 28.12.2026: für 7.0 und 7.3 geprüft; bei jeder neuen Kernelserie erneut prüfen.
+- [x] AB19 Basis auf Synology 3.2.4-5568 heben. Stand 27.12.2026: Kernel-Korrekturen auf den neuen Journal-Treiber übertragen; Kompiliertest grün, Installer am 27.12.2026 erstmals vollständig gebaut und gegen das Original geprüft; offen ist der Test von Snapshot, Aushängen und Sicherung. Erledigt 28.12.2026: Release 1.0 im Einsatz.
 - [ ] AB21 `build.sh` ersetzt ganze Dateien statt Patches anzuwenden; Änderungen als Patch-Dateien gegen ein per Prüfsumme festgelegtes Original führen.
