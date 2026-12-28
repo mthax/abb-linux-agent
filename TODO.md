@@ -23,7 +23,7 @@ Nur Vorschläge, noch nicht beauftragt.
 - [ ] AB3 `build.sh`: prüft Version und Prüfsumme des Originals nicht und meldet Ersetzungen als erfolgt, die nicht gegriffen haben. Stand 27.12.2026: Prüfsummen und Kontrolle von `DRIVER_INFO` eingebaut, noch kein Build gelaufen.
 - [ ] AB4 `main.c`: Lesefehler beim COW-Klon führt beim Beenden zur Endlosschleife im COW-Thread. Stand 28.12.2026: Zähler im Fehlerzweig ergänzt, Modul 0.12.1203 für Release 1.0.2; Kompiliertest steht aus, der Fehlerfall selbst ist nicht nachgestellt.
 - [ ] AB5 `main.c`: Verdacht auf Überlast des COW-Threads (Ersteinschätzung, Hypothese; ohne Vorrang).
-- [ ] AB6 `main.c`: Schwächen beim Einhängen in den I/O-Pfad (doppelte Queue-Referenz bei Partitionen, Wiedereintritt aus dem Device-Mapper).
+- [ ] AB6 `main.c`: Schwächen beim Einhängen in den I/O-Pfad (doppelte Queue-Referenz bei Partitionen, Wiedereintritt aus dem Device-Mapper). Stand 28.12.2026: Die fehlende Freigabe der Sperre in `elastio_snap_get_file_extents()` ist behoben (Modul 0.12.1204, Release 1.0.3); die beiden anderen Punkte bleiben.
 - [ ] AB7 `verify_build.sh` prüft noch die alten Versionen 3.1.0-4969 und 0.11.6.
 - [ ] AB20 Versionskollision: Synologys `synosnap` 0.12.12 (im Original 3.2.4-5568) trägt dieselbe Nummer wie das gepatchte Modul des Forks, aber anderen Quelltext. Stand 27.12.2026: Modul heißt jetzt 0.12.1201, noch nicht gebaut oder installiert.
 
