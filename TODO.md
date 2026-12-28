@@ -21,7 +21,7 @@ Nur Vorschläge, noch nicht beauftragt.
 - [ ] AB1 `genconfig.sh`: Rückfall auf `/proc/kallsyms` liefert für einen nicht laufenden Kernel falsche Adressen. Stand 27.12.2026: Rückfall entfernt (Synologys Original), Kompiliertest steht aus.
 - [ ] AB2 `genconfig.sh`: lädt ein Debug-Paket ohne Signaturprüfung und entpackt es als root.
 - [ ] AB3 `build.sh`: prüft Version und Prüfsumme des Originals nicht und meldet Ersetzungen als erfolgt, die nicht gegriffen haben. Stand 27.12.2026: Prüfsummen und Kontrolle von `DRIVER_INFO` eingebaut, noch kein Build gelaufen.
-- [ ] AB4 `main.c`: Lesefehler beim COW-Klon führt beim Beenden zur Endlosschleife im COW-Thread.
+- [ ] AB4 `main.c`: Lesefehler beim COW-Klon führt beim Beenden zur Endlosschleife im COW-Thread. Stand 28.12.2026: Zähler im Fehlerzweig ergänzt, Modul 0.12.1203 für Release 1.0.2; Kompiliertest steht aus, der Fehlerfall selbst ist nicht nachgestellt.
 - [ ] AB5 `main.c`: Verdacht auf Überlast des COW-Threads (Ersteinschätzung, Hypothese; ohne Vorrang).
 - [ ] AB6 `main.c`: Schwächen beim Einhängen in den I/O-Pfad (doppelte Queue-Referenz bei Partitionen, Wiedereintritt aus dem Device-Mapper).
 - [ ] AB7 `verify_build.sh` prüft noch die alten Versionen 3.1.0-4969 und 0.11.6.
