@@ -8,7 +8,7 @@ Von Manuel am 27.12.2026 gewählt, Umsetzung nach Fork und Doku.
 
 - [x] AB8 Kompiliertest des Moduls in GitLab-CI gegen die eingesetzten Kernel. Stand 27.12.2026: Pipeline laut Manuel durchgelaufen; derselbe Test läuft als GitHub Action im Spiegel, erster Lauf am 27.12.2026 für alle vier Kernel grün.
 - [x] AB14 Proxmox-Header im Installer. Stand 27.12.2026: auf einem Proxmox Backup Server 4 mit Kernel 7.3.9-1-pve installiert; Header, DKMS-Bau und Laden des Moduls ohne Fehler.
-- [ ] AB15 Modul gegen Kernel 7.3 bauen. Stand 27.12.2026: `strncpy()` ersetzt, das es in 7.3 nicht mehr gibt; Syntax und Symbole gegen die Proxmox-Header geprüft, Kompiliertest steht aus.
+- [ ] AB15 Modul gegen Kernel 7.3 bauen. Stand 27.12.2026: `strncpy()` ersetzt, das es in 7.3 nicht mehr gibt; Syntax und Symbole gegen die Proxmox-Header geprüft, Kompiliertest steht aus. Stand 28.12.2026: gebaut, geladen, Voll- und inkrementelle Folgesicherung auf Kernel 7.3.9-1-pve ohne Fehler; offen sind Wiederherstellung und Neustart.
 - [x] AB26 Zweiter Aufruf von `IOCTL_TRANSITION_INC` nach der Sicherung endet mit `-EINVAL` und einer Fehlerzeile im Agentenprotokoll. Geklärt am 28.12.2026: Die Folgesicherung läuft trotzdem inkrementell, es ist nur eine Logmeldung. Offen: entscheiden, ob die Upstream-Änderung (Erfolg melden) übernommen wird, damit die Fehlerzeile verschwindet (Modulversion dann 0.12.1202). Stand 28.12.2026: Upstream-Änderung übernommen (Erfolg statt `-EINVAL`), Modul 0.12.1202 für Release 1.0.1; Der Installer tauscht dabei auch den gleich alten Agenten (`agent_driver_info.sh`). Kompiliertest, Build-Lauf und Erprobung auf einem Rechner stehen aus. Erledigt 28.12.2026: Sicherung mit Release 1.0.3 auf einem Proxmox Backup Server ohne die Fehlerzeilen.
 - [ ] AB9 Reproduzierbarer Build und nicht öffentliche Ablage von `install.run` mit Prüfsumme.
 
@@ -24,6 +24,7 @@ Nur Vorschläge, noch nicht beauftragt.
 - [x] AB4 `main.c`: Lesefehler beim COW-Klon führt beim Beenden zur Endlosschleife im COW-Thread. Stand 28.12.2026: Zähler im Fehlerzweig ergänzt, Modul 0.12.1203 für Release 1.0.2; Kompiliertest steht aus, der Fehlerfall selbst ist nicht nachgestellt. Erledigt 28.12.2026: in Release 1.0.2, Normalfall mit 1.0.3 erprobt, Fehlerfall ungetestet.
 - [ ] AB5 `main.c`: Verdacht auf Überlast des COW-Threads (Ersteinschätzung, Hypothese; ohne Vorrang).
 - [ ] AB6 `main.c`: Schwächen beim Einhängen in den I/O-Pfad (doppelte Queue-Referenz bei Partitionen, Wiedereintritt aus dem Device-Mapper). Stand 28.12.2026: Die fehlende Freigabe der Sperre in `elastio_snap_get_file_extents()` ist behoben (Modul 0.12.1204, Release 1.0.3); die beiden anderen Punkte bleiben.
+- [ ] AB27 `main.c`: `elastio_snap_get_file_extents()` gibt seinen Hilfsbereich in zwei Fehlerzweigen frei, obwohl er noch in der Speicherkarte des aufrufenden Prozesses hängt. Stand 28.12.2026: behoben, der Bereich wird mit `vm_munmap()` ausgetragen (Modul 0.12.1205, Release 1.0.4); Kompiliertest steht aus, der Fehlerfall selbst ist nicht nachgestellt.
 - [ ] AB7 `verify_build.sh` prüft noch die alten Versionen 3.1.0-4969 und 0.11.6.
 - [ ] AB20 Versionskollision: Synologys `synosnap` 0.12.12 (im Original 3.2.4-5568) trägt dieselbe Nummer wie das gepatchte Modul des Forks, aber anderen Quelltext. Stand 27.12.2026: Modul heißt jetzt 0.12.1201, noch nicht gebaut oder installiert.
 
