@@ -17,7 +17,7 @@ umask 022
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PATCHES_DIR="$SCRIPT_DIR/patches"
 AGENT_VERSION="3.2.4-5568"
-SYNOSNAP_VERSION="0.12.1201"
+SYNOSNAP_VERSION="0.12.1202"
 # Originale, auf denen die Patches beruhen. Andere Fassungen lehnt das Skript ab.
 ORIG_SYNOSNAP_VERSION="0.12.12"
 ORIG_AGENT_SHA256="4c77380a1ba955e2bf456e71d8ceff521b24c31b19768109978d502e3456f332"
@@ -197,9 +197,15 @@ info "  Patching install.sh: Paketliste aus kernel_packages.sh (Proxmox-Unterst�
 if [ "$(grep -cxF 'packages=(linux-headers-$(uname -r) dkms make)' "$PAYLOAD_DIR/install.sh")" != "1" ]; then
     fail "install.sh: Zeile 'packages=(linux-headers-\$(uname -r) dkms make)' nicht genau einmal gefunden, Original geändert?"
 fi
-sed -i 's|^packages=(linux-headers-$(uname -r) dkms make)$|. ./kernel_packages.sh|' "$PAYLOAD_DIR/install.sh"
+sed -i 's|^packages=(linux-headers-$(uname -r) dkms make)$|. ./kernel_packages.sh\n. ./agent_driver_info.sh|' "$PAYLOAD_DIR/install.sh"
 grep -qxF '. ./kernel_packages.sh' "$PAYLOAD_DIR/install.sh" || fail "install.sh: Ersetzung der Paketliste hat nicht gegriffen"
 sed 's/\r//' "$PATCHES_DIR/kernel_packages.sh" > "$PAYLOAD_DIR/kernel_packages.sh"
+
+# Gleich danach wird agent_driver_info.sh eingebunden: Der Agent wird auch bei gleicher Agentenversion neu installiert,
+# wenn seine DRIVER_INFO eine andere Modulversion nennt (Release mit neuem Modul, aber unverändertem Agenten).
+grep -qxF '. ./agent_driver_info.sh' "$PAYLOAD_DIR/install.sh" || fail "install.sh: Einbinden von agent_driver_info.sh hat nicht gegriffen"
+grep -q '^function check_and_install_service() {$' "$PAYLOAD_DIR/install.sh" || fail "install.sh: Funktion check_and_install_service nicht gefunden, Original geändert?"
+sed 's/\r//' "$PATCHES_DIR/agent_driver_info.sh" > "$PAYLOAD_DIR/agent_driver_info.sh"
 
 # Copy patched variables.sh (strip CRLF in case of Windows checkout)
 sed 's/\r//' "$PATCHES_DIR/variables.sh" > "$PAYLOAD_DIR/variables.sh"
@@ -224,7 +230,7 @@ else
     cat > "$OUTPUT_FILE" << 'HEADER'
 #!/bin/bash
 # Synology Active Backup for Business Agent - Patched installer
-# Kernel 6.15-7.3 patches (3.2.4-5568, synosnap 0.12.1201)
+# Kernel 6.15-7.3 patches (3.2.4-5568, synosnap 0.12.1202)
 echo "Synology Active Backup for Business Agent"
 echo "Extracting..."
 
