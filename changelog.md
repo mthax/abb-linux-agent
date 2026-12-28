@@ -1,5 +1,7 @@
 # 2026-12-28
 
+- `README.md`: neuer Abschnitt „Schnellstart“ direkt unter der Übersicht (Auftrag Manuel) mit den Befehlen von `apt install` über Download des Originals per `wget`, Bau und Installation bis `abb-cli -c`. Die Befehle stehen nur noch dort; „Bauen“ und „Installieren und aktualisieren“ enthalten die Erläuterungen dazu.
+- `README.md` entdoppelt (Auftrag Manuel): Abschnitte „Stand“ und „Proxmox“ entfallen, ihr Inhalt steht in der Übersichtstabelle oben, unter „Unterstützte Dateisysteme“ und „Was der Fork ändert“; „Kernel“ und „Kompiliertest“ sind ein Abschnitt „Kompiliertest“. Inhaltlich unverändert. Link in der `ANLEITUNG.md` auf den neuen Abschnitt umgestellt.
 - `ANLEITUNG.md` neu (Auftrag Manuel): Schritt-für-Schritt-Anleitung vom leeren Rechner bis zur geprüften Sicherung, mit Prüfungen und erwarteten Ausgaben je Schritt; in der `README.md` oben und im Abschnitt „Bauen“ verlinkt, in `FORK.md` und `AGENTS.md` eingetragen. Ungetestete Schritte (Wiederherstellung, Neustart, Kernel-Update) sind als solche markiert. Dabei in `FORK.md` den veralteten Stand im Abschnitt „Proxmox“ korrigiert.
 - Sicherungen unter Ubuntu 26.04 mit Release 1.0 getestet: Vollsicherung auf Kernel 7.0.0-56-generic und 7.0.0-48-generic abgeschlossen, danach eine inkrementelle Folgesicherung auf 7.0.0-56-generic über die Änderungsverfolgung des Moduls. Die Fehlerzeile beim zweiten Übergang in den inkrementellen Modus (AB26) ist damit als reine Logmeldung belegt. `README.md` (Abschnitt „Getestet“) und `TODO.md` nachgezogen.
 

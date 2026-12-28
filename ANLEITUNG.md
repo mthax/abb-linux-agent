@@ -54,7 +54,7 @@ Worauf es ankommt:
 | Prüfung | Erwartet | Sonst |
 |---|---|---|
 | `uname -m` | `x86_64` | Der Agent läuft nur auf x86_64 |
-| `uname -r` | ein Kernel aus der [Kernel-Tabelle](README.md#kernel) oder ein naher Verwandter | Für andere Kernel zuerst den [Kompiliertest](README.md#kompiliertest) ergänzen |
+| `uname -r` | ein Kernel aus der Tabelle im [Kompiliertest](README.md#kompiliertest) oder ein naher Verwandter | Für andere Kernel zuerst den Kompiliertest ergänzen |
 | `lsblk -f` | die zu sichernden Volumes sind ext2, ext3, ext4 oder XFS, auch auf LVM | ZFS und Btrfs sichert der Agent nicht; sie werden stillschweigend ausgelassen |
 | `System.map` | die Datei ist da | Ohne sie baut das Modul nicht |
 | `df -h` | einige hundert MB frei auf `/` und rund 100 MB je Kernel auf `/boot` | Der Installer legt eine Kopie jedes Initramfs an |

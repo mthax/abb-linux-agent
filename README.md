@@ -7,18 +7,43 @@
 
 **Synology Active Backup for Business Agent für Proxmox und neuere Linux-Kernel.**
 
-Dieser Fork von [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent) ist entstanden, um den Agenten auf **Proxmox VE und Proxmox Backup Server** installieren zu können. Synologys Installer bricht dort ab: Er verlangt das Paket `linux-headers-<Kernel>`, das auf Proxmox `proxmox-headers-<Kernel>` heißt. Dazu kommen Anpassungen des Kernelmoduls an Kernel über 6.14, die Synologys Original nicht unterstützt.
+Dieser Fork von [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent) ist entstanden, um den Agenten auf **Proxmox VE und Proxmox Backup Server** installieren zu können. Synologys Installer bricht dort ab, weil die Kernel-Header auf Proxmox anders heißen, und Synologys Kernelmodul unterstützt keine Kernel über 6.14.
+
+Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür baut er auf dem Rechner per DKMS das Kernelmodul `synosnap`. Das Repository enthält die geänderten Modulquellen und ein Build-Skript, das Synologys Original-Installer damit neu packt.
 
 | | |
 |---|---|
 | Wofür | Proxmox VE, Proxmox Backup Server sowie Debian und Ubuntu mit Kernel über 6.14 |
-| Gesicherte Dateisysteme | **ext2, ext3, ext4 und XFS**, auch auf LVM. **Nicht ZFS, nicht Btrfs** |
-| Auf Proxmox | Gesichert wird das System des Hosts. Gäste und Daten auf ZFS werden nicht gesichert |
-| Stand | Release 1.0: Basis Synology 3.2.4-5568, Kernelmodul `synosnap` 0.12.1201. Auf Proxmox Backup Server 4 und Ubuntu 26.04 installiert und gesichert; Wiederherstellung noch nicht getestet |
+| Gesichert | ext2, ext3, ext4 und XFS, auch auf LVM. **Nicht ZFS, nicht Btrfs**; auf Proxmox also das System des Hosts, nicht die Gäste ([Einzelheiten](#unterstützte-dateisysteme)) |
+| Stand | Release 1.0: Synology-Agent 3.2.4-5568 vom 21.12.2026 mit unveränderten Programmen, Kernelmodul `synosnap` 0.12.1201 |
+| Getestet | Installation und Sicherung auf Proxmox Backup Server 4 und Ubuntu 26.04; Wiederherstellung noch nicht ([Einzelheiten](#getestet)) |
 
-**Anleitung:** Schritt für Schritt vom leeren Rechner bis zur geprüften Sicherung in [ANLEITUNG.md](ANLEITUNG.md).
+## Schnellstart
 
-Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür baut er auf dem Rechner per DKMS das Kernelmodul `synosnap`. Das Repository enthält die geänderten Modulquellen und ein Build-Skript, das Synologys Original-Installer damit neu packt. Der Original-Installer selbst liegt nicht im Repository.
+Auf dem Zielrechner (Debian, Ubuntu oder Proxmox, x86_64). Vorher einen Rückweg schaffen: Snapshot oder Sicherung.
+
+```bash
+sudo apt install git unzip wget
+git clone --branch v1.0 https://github.com/mthax/abb-linux-agent.git
+cd abb-linux-agent
+wget -O original.zip 'https://global.synologydownload.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568/Linux/x86_64/Synology%20Active%20Backup%20for%20Business%20Agent-3.2.4-5568-x64-deb.zip'
+unzip original.zip -d original
+bash build-tools/build.sh original/install.run
+sudo bash install.run
+sudo abb-cli -c
+```
+
+Prüfen:
+
+```bash
+sudo dkms status
+sudo abb-cli -s
+```
+
+- `wget` lädt Synologys Original-Installer 3.2.4-5568 (Linux, x64, deb) aus dem [Synology-Archiv](https://archive.synology.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568). `build.sh` packt ihn mit dem Modul dieses Forks neu und bricht ab, wenn es nicht genau diese Fassung ist.
+- `abb-cli -c` fragt nach Adresse, Benutzer und Kennwort des NAS und entfällt bei einer Aktualisierung. `abb-cli -h` zeigt alle Befehle.
+- `dkms status` soll `synosnap/0.12.1201, <Kernel>, x86_64: installed` zeigen.
+- Jeden Schritt mit Prüfungen und erwarteten Ausgaben, bis zur geprüften Sicherung, beschreibt die [ANLEITUNG.md](ANLEITUNG.md).
 
 ## Unterstützte Dateisysteme
 
@@ -31,28 +56,19 @@ Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork änd
 | Nicht gesichert | Laufwerke mit 4Kn-Sektoren, externe Geräte |
 | Ziel auf dem NAS | Volume mit Btrfs |
 
-- Das Agentenprogramm 3.2.4 kennt selbst nur ext2, ext3, ext4 und XFS und erkennt daneben LVM, Swap und VFAT.
-- Volumes auf LVM mit einem dieser Dateisysteme werden gesichert, obwohl Synologys Geräteliste sie nicht nennt (im eigenen Betrieb mit ext4 auf LVM belegt).
-- **ZFS und Btrfs werden nicht gesichert.** Auf Proxmox heißt das: Das System auf ext4 oder XFS wird erfasst, ZFS-Pools und die Volumes der Gäste auf LVM-Thin nicht. Dafür einen anderen Weg vorsehen.
-
-## Stand
-
-| | |
-|---|---|
-| Basis | Synology Active Backup for Business Agent 3.2.4-5568 vom 21.12.2026 |
-| Agent | 3.2.4-5568, Programme unverändert von Synology |
-| Kernelmodul | `synosnap` 0.12.1201: Synologys 0.12.12 mit den Änderungen dieses Forks |
-| Getestet | siehe [Getestet](#getestet) |
-
-**Vor dem produktiven Einsatz selbst testen:** zuerst auf einem Rechner installieren, der sich zurücksetzen lässt (Snapshot oder Sicherung), dort sichern und eine Wiederherstellung prüfen. Was getestet ist und was nicht, steht unter [Getestet](#getestet).
+- Das Agentenprogramm 3.2.4 kennt selbst keine weiteren Dateisysteme; es erkennt daneben nur LVM, Swap und VFAT.
+- Volumes auf LVM werden gesichert, obwohl Synologys Geräteliste sie nicht nennt (im eigenen Betrieb mit ext4 auf LVM belegt).
+- Auf Proxmox wird deshalb nur das System auf ext4 oder XFS erfasst. Für ZFS-Pools und die Volumes der Gäste auf LVM-Thin einen anderen Weg vorsehen.
 
 ## Getestet
 
-Stand 28.12.2026, alles mit Release 1.0 (Agent 3.2.4-5568, `synosnap` 0.12.1201).
+Stand 28.12.2026, alles mit Release 1.0.
+
+**Vor dem produktiven Einsatz selbst testen:** zuerst auf einem Rechner installieren, der sich zurücksetzen lässt (Snapshot oder Sicherung), dort sichern und eine Wiederherstellung prüfen.
 
 | Was | Wo | Ergebnis |
 |---|---|---|
-| Kompiliertest per DKMS | `7.3.9-1-pve`, `7.3.11-1-pve`, `7.0.14-36-pve`, `7.0.0-56-generic` | Modul baut, `vermagic` passt zum Zielkernel |
+| Kompiliertest per DKMS | die vier Kernel des [Kompiliertests](#kompiliertest) | Modul baut, `vermagic` passt zum Zielkernel |
 | Installer bauen (`build.sh`) | Debian 13 | Der gebaute Installer weicht nur an den vorgesehenen Stellen von Synologys Original ab; Programme, Rechte und Besitzer des Agentenpakets sind gleich |
 | Neuinstallation | Proxmox Backup Server 4, Kernel `7.3.9-1-pve` | Installer holt `proxmox-headers-<Kernel>`, das Metapaket der Kernelserie und `dkms`; keine Debian-Header |
 | DKMS-Bau und Laden des Moduls | Proxmox Backup Server 4, Kernel `7.3.9-1-pve` | ohne Fehler im Kernel-Log |
@@ -76,9 +92,9 @@ Noch nicht getestet:
 
 Bekannte Auffälligkeit: Nach der Sicherung fordert der Agent den Wechsel in den inkrementellen Modus zweimal an. Den zweiten Aufruf lehnt das Modul ab, wie Synologys Original. Im Kernel-Log steht dann `device specified is not in active snapshot mode: -22`, im Protokoll des Agenten `Failed to transition`. Die Sicherung wird trotzdem als abgeschlossen gemeldet, und die folgende Sicherung läuft inkrementell. Es ist also nur eine Meldung im Protokoll.
 
-## Kernel
+## Kompiliertest
 
-Der Kompiliertest baut das Modul gegen diese Kernel:
+Der Kompiliertest baut das Modul per DKMS gegen diese Kernel, ohne den Synology-Installer und ohne etwas zu installieren oder zu laden:
 
 | Kernel | Distribution |
 |---|---|
@@ -87,13 +103,14 @@ Der Kompiliertest baut das Modul gegen diese Kernel:
 | `7.0.14-36-pve` | Proxmox VE 9, Proxmox Backup Server 4 |
 | `7.0.0-56-generic` | Ubuntu 26.04 |
 
-- Ob der Test für einen Kernel besteht, zeigen das Abzeichen oben und die [Läufe in GitHub Actions](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml).
-- Ein bestandener Test heißt nur, dass das Modul baut. Ob Snapshots und Sicherungen funktionieren, zeigt er nicht.
+- Ein bestandener Test heißt nur, dass das Modul baut. Sicherung und Wiederherstellung prüft kein automatischer Test.
+- Es gibt ihn zweimal mit denselben Kerneln, Images und Bauschritten: `.gitlab-ci.yml` für das GitLab-Projekt, in dem entwickelt wird, und `.github/workflows/kompiliertest.yml` für den öffentlichen Spiegel bei GitHub. Das Abzeichen oben und die [Läufe in GitHub Actions](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml) zeigen das Ergebnis.
+- Kernel ergänzt man in beiden Dateien. Auslöser und Einzelheiten in [FORK.md](FORK.md#kompiliertest).
 - Die Kernel-Tabelle des Upstreams (6.12 bis 7.0) gilt für dessen Modul auf der älteren Synology-Basis und ist nicht übertragbar.
 
 ## Was der Fork ändert
 
-- **Proxmox:** Auf Kerneln mit der Endung `-pve` verlangt der Installer `proxmox-headers-<Kernel>` und das Metapaket der Kernelserie.
+- **Proxmox:** Auf Kerneln mit der Endung `-pve` verlangt der Installer `proxmox-headers-<Kernel>` und das Metapaket der Kernelserie statt `linux-headers-<Kernel>`. Besonderheiten im Betrieb, etwa Kernel-Updates und der Wechsel der Kernelserie, stehen in [FORK.md](FORK.md#proxmox).
 - **Neuere Kernel:** `freeze_super()` mit drittem Argument (ab 6.17), kein eigenes Flag mehr auf Bit 28 von `bio->bi_opf` (der Kernel belegt es selbst; in 6.17 und 6.18 führte das zu beschädigten Dateien), Ersatz für `strncpy()` (fehlt ab 7.3).
 - **Eigene Modulversion:** `0.12.1201` statt `0.12.12`, damit dpkg und DKMS das Modul von Synologys Original unterscheiden.
 - **Geprüfte Eingabe:** Der Build bricht ab, wenn der Original-Installer nicht die erwartete Fassung ist.
@@ -110,16 +127,7 @@ Alle Änderungen mit Fundstellen, das Versionsschema und der Abgleich mit dem Up
 
 ## Bauen
 
-Die Abschnitte „Bauen“ und „Installieren und aktualisieren“ sind die Kurzfassung. Den ganzen Weg mit Prüfungen und erwarteten Ausgaben beschreibt die [Anleitung](ANLEITUNG.md).
-
-Voraussetzungen: Linux mit `dpkg-deb`, `tar`, `gzip` und `sha256sum`; `makeself` ist optional.
-
-1. Den Original-Installer 3.2.4-5568 für Linux (x64, deb) aus dem [Synology-Archiv](https://archive.synology.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568) laden und das Zip entpacken. Darin liegt `install.run`.
-2. Bauen:
-
-```bash
-bash build-tools/build.sh /pfad/zum/original/install.run
-```
+Voraussetzungen für `build-tools/build.sh`: Linux mit `dpkg-deb`, `tar`, `gzip` und `sha256sum`; `makeself` ist optional. Gebaut werden kann auf dem Zielrechner oder auf einem anderen Rechner; dann `install.run` hinüberkopieren.
 
 Das Skript:
 
@@ -133,29 +141,12 @@ Das gebaute `install.run` enthält proprietäre Programme von Synology. Es gehö
 
 ## Installieren und aktualisieren
 
-Erstinstallation und Aktualisierung laufen gleich, als root:
+Erstinstallation und Aktualisierung laufen gleich, mit `sudo bash install.run`.
 
-```bash
-sudo bash install.run
-```
-
-- Bei der Erstinstallation danach mit `abb-cli -c` die Verbindung zum NAS einrichten. `abb-cli -h` zeigt alle Befehle.
 - Bei einer Aktualisierung ersetzt der Installer den Agenten, wenn dessen Build-Nummer größer ist als die installierte, und das Modul, wenn dessen Version größer ist.
 - Das Paket „Active Backup for Business“ auf dem NAS sollte mindestens so neu sein wie der Agent.
 - Nach einem Wechsel des Moduls ist die erste Sicherung laut Synology eine Vollsicherung.
 - Nicht während einer laufenden Sicherung aktualisieren.
-
-Danach prüfen:
-
-```bash
-dpkg -l | grep -E 'synosnap|synology-active'
-dkms status
-modinfo synosnap | grep '^version'
-```
-
-## Proxmox
-
-Proxmox war der Anlass für diesen Fork. Der Installer erkennt Proxmox am Kernelnamen und installiert die passenden Header-Pakete. Gesichert wird das System des Hosts, nicht die Gäste und keine Daten auf ZFS (siehe [Unterstützte Dateisysteme](#unterstützte-dateisysteme)). Besonderheiten im Betrieb, unter anderem Kernel-Updates, der Wechsel der Kernelserie und Secure Boot, stehen in [FORK.md](FORK.md#proxmox).
 
 ## Deinstallieren
 
@@ -169,15 +160,6 @@ Bleibt nach einem gescheiterten Bau ein Rest in DKMS zurück:
 ```bash
 sudo dkms remove synosnap/0.12.1201 --all
 ```
-
-## Kompiliertest
-
-Der Kompiliertest baut das Modul per DKMS gegen die oben genannten Kernel, ohne den Synology-Installer und ohne etwas zu installieren oder zu laden. Es gibt ihn zweimal mit denselben Kerneln, Images und Bauschritten:
-
-- `.gitlab-ci.yml` für das GitLab-Projekt, in dem entwickelt wird. Er läuft bei Änderungen am Modul oder an der CI-Datei, außerdem von Hand und, wenn in GitLab eingerichtet, per Zeitplan.
-- `.github/workflows/kompiliertest.yml` für den öffentlichen Spiegel bei GitHub. Er läuft bei Änderungen am Modul oder am Workflow, bei Pull Requests und von Hand. Sein Ergebnis zeigt das Abzeichen oben.
-
-Kernel ergänzt man in beiden Dateien. Einzelheiten in [FORK.md](FORK.md#kompiliertest).
 
 ## Aufbau
 
@@ -204,7 +186,6 @@ verify_build.sh             vom Upstream, prüft noch ältere Versionen
 - Der Kernel bietet Modulen keine stabile Schnittstelle. Jede neue Kernelversion kann dazu führen, dass das Modul nicht mehr baut oder falsch arbeitet. Vor einem Kernel-Update den Kompiliertest um den neuen Kernel ergänzen.
 - Das Modul greift tief in die Verarbeitung von Schreibzugriffen ein, bildet interne Kernelstrukturen nach und ruft Kernelfunktionen über Adressen aus der `System.map` auf. Fehler dort findet kein Compiler; sie können den Rechner einfrieren oder Daten beschädigen.
 - Baut das Modul gegen einen neu installierten Kernel nicht, kann die Einrichtung des Kernelpakets scheitern und `apt` mit Fehler enden.
-- Es gibt keinen automatischen Test für Sicherung und Wiederherstellung.
 
 ## Herkunft und Mitwirkende
 
