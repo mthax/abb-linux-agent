@@ -216,7 +216,7 @@ Laut Synology lassen sich symbolische Links über das Portal nicht zurückholen.
 
 ## 11. Neustart testen
 
-**Mit diesem Fork noch nicht getestet.** Das Modul liegt im Initramfs und wird beim Start geladen. Nach einem Neustart prüfen:
+Getestet auf einem Proxmox Backup Server 4 (Release 1.0.3), unter Ubuntu noch nicht. Das Modul liegt im Initramfs und wird beim Start geladen. Nach einem Neustart prüfen:
 
 ```bash
 cat /sys/module/synosnap/version
@@ -229,9 +229,10 @@ Danach noch eine Sicherung laufen lassen.
 ## Im Betrieb
 
 - **Kernel-Update:** DKMS baut das Modul für den neuen Kernel selbst, wenn dessen Header installiert sind. Vor dem Neustart mit `dkms status` prüfen, ob für den neuen Kernel `installed` dasteht. Vor einem Sprung auf eine neue Kernelversion den [Kompiliertest](README.md#kompiliertest) um diesen Kernel ergänzen. Noch nicht getestet.
+- **Kernel-Update scheitert am Modul:** Baut das Modul gegen den neuen Kernel nicht, endet DKMS mit einem Fehler, das Kernelpaket bleibt unkonfiguriert und `apt` bricht ab. Der laufende Kernel ist davon nicht betroffen, der Rechner startet weiter mit ihm. Ausweg: das Modul entfernen und die Paketeinrichtung abschließen, siehe [unten](#wenn-etwas-nicht-klappt). Danach gibt es keine Sicherungen mehr, bis ein Stand dieses Forks den neuen Kernel unterstützt und neu installiert ist. Aus den Paketskripten von DKMS und Kernelpaket hergeleitet, nicht getestet.
 - **Proxmox, neue Kernelserie** (zum Beispiel 7.3 auf 7.4): Die Header der neuen Serie kommen nicht von selbst mit. Die nötigen Schritte stehen in [FORK.md](FORK.md#proxmox).
 - **Neuer Stand dieses Forks:** Installer neu bauen und wie in Schritt 5 installieren. Die Anmeldung am NAS bleibt, die erste Sicherung danach ist eine Vollsicherung. Nicht während einer laufenden Sicherung aktualisieren.
-- **Aktualisierung durch das NAS:** Bietet das NAS an, den Agenten selbst zu aktualisieren, käme Synologys Original ohne die Änderungen dieses Forks. Ob und wie das NAS das bei Linux tut, ist nicht geklärt.
+- **Aktualisierung durch das NAS:** Nach unserer Erfahrung mit Active Backup for Business 3.2.3 aktualisiert das NAS Linux-Agenten nicht von selbst. Täte es das doch, käme Synologys Original ohne die Änderungen dieses Forks.
 - **Deinstallieren:** siehe [README](README.md#deinstallieren). Nicht getestet.
 
 ## Wenn etwas nicht klappt
@@ -241,6 +242,7 @@ Danach noch eine Sicherung laufen lassen.
 | `build.sh` bricht mit einer Prüfsumme ab | falsche Version des Originals geladen |
 | Installer endet mit einem Fehler von `apt` | Paketquellen des Rechners; auf Proxmox muss eine Quelle mit `proxmox-headers-<Kernel>` eingerichtet sein |
 | `dkms status` ohne `installed` | `/var/lib/dkms/synosnap/0.12.1206/build/make.log`; fehlt `System.map` oder passt der Kernel nicht |
+| Kernel-Update bricht ab, `apt` meldet einen Fehler von DKMS für `synosnap` | `sudo dpkg -r synosnap`, dann `sudo dpkg --configure -a`; der Agent bleibt installiert, sichert aber erst wieder, wenn das Modul neu installiert ist |
 | Modul lädt nicht | `sudo modprobe synosnap`, dann `sudo dmesg \| tail`; bei Secure Boot siehe [FORK.md](FORK.md#proxmox) |
 | `abb-cli -c` findet das NAS nicht | Port 5510, Firewall, Adresse; QuickConnect geht nicht |
 | `abb-cli` meldet einen Fehler am Dienst | `sudo systemctl restart synology-active-backup-business-linux-service` |

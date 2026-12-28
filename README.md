@@ -79,10 +79,13 @@ Stand 28.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.
 | Vollsicherung nach der Aktualisierung | Ubuntu 26.04, Kernel `7.0.0-56-generic` und `7.0.0-48-generic`, jeweils `/boot` (ext4) und `/` (ext4 auf LVM) | abgeschlossen, ohne Fehler im Kernel-Log; nach dem Modulwechsel wie erwartet als Vollsicherung (251 GB in rund neun Minuten auf dem zweiten Rechner) |
 | Inkrementelle Folgesicherung | Ubuntu 26.04, Kernel `7.0.0-56-generic` | baut auf der Änderungsverfolgung des Moduls auf und ist nach gut einer Minute abgeschlossen |
 | Inkrementelle Folgesicherung | Proxmox Backup Server 4, Kernel `7.3.9-1-pve`, Release 1.0.3 | baut auf der Änderungsverfolgung des Moduls auf und ist nach 25 Sekunden abgeschlossen, ohne Fehler im Kernel-Log und im Protokoll des Agenten |
+| Neustart | Proxmox Backup Server 4, Kernel `7.3.9-1-pve`, Release 1.0.3 | Modul wird aus dem Initramfs geladen und übernimmt die Änderungsverfolgung (`journal merged`), ohne Fehler im Kernel-Log; der Agent bleibt angemeldet |
 
 Noch nicht getestet:
 
-- Neustart mit dem Modul im Initramfs
+- Neustart unter Ubuntu (auf Proxmox belegt, siehe Tabelle)
+- Aus- und Einhängen eines gesicherten Volumes im laufenden Betrieb
+- gezielte Schreiblast während der Sicherung (belegt ist nur der normale Betrieb der Rechner)
 - Kernel-Update mit Neubau durch DKMS
 - Installation auf Proxmox VE
 - XFS, ext2 und ext3

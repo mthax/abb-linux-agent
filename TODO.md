@@ -31,8 +31,8 @@ Nur Vorschläge, noch nicht beauftragt.
 ### Klären
 
 - [ ] AB16 Secure Boot auf einem Proxmox-Host: Signatur und Eintrag des Schlüssels klären, bevor der Agent dort installiert wird.
-- [ ] AB17 Header beim Wechsel der Proxmox-Kernelserie von Hand nachziehen (Betriebshinweis in `FORK.md`).
-- [ ] AB18 Fehlgeschlagener Modulbau hält ein Kernel-Update auf.
+- [x] AB17 Header beim Wechsel der Proxmox-Kernelserie von Hand nachziehen (Betriebshinweis in `FORK.md`). Erledigt 28.12.2026 (Entscheidung): bleibt Betriebshinweis in `FORK.md` und `ANLEITUNG.md`; eine neue Kernelserie wird auf Proxmox nur von Hand installiert, dabei gehören die Header dazu.
+- [x] AB18 Fehlgeschlagener Modulbau hält ein Kernel-Update auf. Erledigt 28.12.2026 (Entscheidung): keine Änderung am Code, der laute Fehler ist gewollt; Ausweg steht in der `ANLEITUNG.md`.
 - [x] AB13 Abstand zum unveränderten Synology-Quelltext und Herkunft der installierten Pakete belegen. Erledigt 28.12.2026: Die früher installierten Pakete stammten aus dem Release des Upstream-Forks; der heutige Stand beruht auf per Prüfsumme festgelegten Originalen, und `verify_build.sh` belegt den Abstand.
 - [x] AB22 Klären, ob der Backup-Server Linux-Agenten selbst aktualisiert (Agenten-Log, Aufgabenstatus); Risiko: Synologys Treiber 0.12.12 ohne die Kernel-Korrekturen des Forks. Geklärt 28.12.2026: Der Backup-Server aktualisiert Linux-Agenten nicht selbst.
 
@@ -42,4 +42,4 @@ Nur Vorschläge, noch nicht beauftragt.
 - [x] AB11 `LICENSE`-Datei mit dem GPL-v2-Text ergänzt (27.12.2026).
 - [x] AB12 `main.c`: nachgebaute interne Kernelstrukturen und Aufrufe über Symboladressen bei jedem neuen Kernel prüfen. Stand 28.12.2026: für 7.0 und 7.3 geprüft; bei jeder neuen Kernelserie erneut prüfen.
 - [x] AB19 Basis auf Synology 3.2.4-5568 heben. Stand 27.12.2026: Kernel-Korrekturen auf den neuen Journal-Treiber übertragen; Kompiliertest grün, Installer am 27.12.2026 erstmals vollständig gebaut und gegen das Original geprüft; offen ist der Test von Snapshot, Aushängen und Sicherung. Erledigt 28.12.2026: Release 1.0 im Einsatz.
-- [ ] AB21 `build.sh` ersetzt ganze Dateien statt Patches anzuwenden; Änderungen als Patch-Dateien gegen ein per Prüfsumme festgelegtes Original führen.
+- [x] AB21 `build.sh` ersetzt ganze Dateien statt Patches anzuwenden; Änderungen als Patch-Dateien gegen ein per Prüfsumme festgelegtes Original führen. Verworfen 28.12.2026 (Entscheidung): `build.sh` lehnt jedes andere Original per Prüfsumme ab (AB3), `verify_build.sh` belegt die Abweichungen (AB7); Patch-Dateien würden Kompiliertest und Upstream-Merges erschweren.
