@@ -5680,6 +5680,11 @@ error:
 	nl_trace_event_generic(NL_EVENT_DRIVER_ERROR, ret);
 #endif
 	tracer_set_fail_state(dev, ret);
+	//this clone is never queued, count it as received and processed anyway. Otherwise sd_submitted_cnt stays ahead
+	//forever: snap_cow_thread() would spin instead of ending and wait_for_bio_complete() would always time out
+	atomic64_inc(&dev->sd_received_cnt);
+	atomic64_inc(&dev->sd_processed_cnt);
+	smp_wmb();
 	tp_put(tp);
 	bio_free_clone(bio);
 }
