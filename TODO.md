@@ -8,9 +8,9 @@ Von Manuel am 27.12.2026 gewählt, Umsetzung nach Fork und Doku.
 
 - [x] AB8 Kompiliertest des Moduls in GitLab-CI gegen die eingesetzten Kernel. Stand 27.12.2026: Pipeline laut Manuel durchgelaufen; derselbe Test läuft als GitHub Action im Spiegel, erster Lauf am 27.12.2026 für alle vier Kernel grün.
 - [x] AB14 Proxmox-Header im Installer. Stand 27.12.2026: auf einem Proxmox Backup Server 4 mit Kernel 7.3.9-1-pve installiert; Header, DKMS-Bau und Laden des Moduls ohne Fehler.
-- [ ] AB15 Modul gegen Kernel 7.3 bauen. Stand 27.12.2026: `strncpy()` ersetzt, das es in 7.3 nicht mehr gibt; Syntax und Symbole gegen die Proxmox-Header geprüft, Kompiliertest steht aus. Stand 28.12.2026: gebaut, geladen, Voll- und inkrementelle Folgesicherung auf Kernel 7.3.9-1-pve ohne Fehler; offen ist der Neustart. Die Wiederherstellung wird nicht getestet (Entscheidung 28.12.2026).
+- [ ] AB15 Modul gegen Kernel 7.3 bauen. Stand 27.12.2026: `strncpy()` ersetzt, das es in 7.3 nicht mehr gibt; Syntax und Symbole gegen die Proxmox-Header geprüft, Kompiliertest steht aus. Stand 28.12.2026: gebaut, geladen, Voll- und inkrementelle Folgesicherung auf Kernel 7.3.9-1-pve ohne Fehler; Neustart am 28.12.2026 ohne Fehler: Modul aus dem Initramfs geladen, Änderungsverfolgung übernommen; offen ist nur die erste Sicherung danach. Die Wiederherstellung wird nicht getestet (Entscheidung 28.12.2026).
 - [x] AB26 Zweiter Aufruf von `IOCTL_TRANSITION_INC` nach der Sicherung endet mit `-EINVAL` und einer Fehlerzeile im Agentenprotokoll. Geklärt am 28.12.2026: Die Folgesicherung läuft trotzdem inkrementell, es ist nur eine Logmeldung. Offen: entscheiden, ob die Upstream-Änderung (Erfolg melden) übernommen wird, damit die Fehlerzeile verschwindet (Modulversion dann 0.12.1202). Stand 28.12.2026: Upstream-Änderung übernommen (Erfolg statt `-EINVAL`), Modul 0.12.1202 für Release 1.0.1; Der Installer tauscht dabei auch den gleich alten Agenten (`agent_driver_info.sh`). Kompiliertest, Build-Lauf und Erprobung auf einem Rechner stehen aus. Erledigt 28.12.2026: Sicherung mit Release 1.0.3 auf einem Proxmox Backup Server ohne die Fehlerzeilen.
-- [ ] AB9 Reproduzierbarer Build und nicht öffentliche Ablage von `install.run` mit Prüfsumme.
+- [x] AB9 Reproduzierbarer Build und nicht öffentliche Ablage von `install.run` mit Prüfsumme. Stand 28.12.2026: erster Teil umgesetzt, `build.sh` baut reproduzierbar (zwei Läufe unter verschiedenen Bedingungen auf einem Rechner bitgleich); Abgeschlossen 28.12.2026 (Entscheidung): Ablage in einer Paket-Registry, Build in der CI und Verteilung per Playbook entfallen; gebaut wird weiter auf dem Zielrechner. Bei Gelegenheit die Prüfsumme eines Builds auf einem zweiten Rechner vergleichen.
 
 ## Befunde der Analyse vom 27.12.2026
 
@@ -33,8 +33,8 @@ Nur Vorschläge, noch nicht beauftragt.
 - [ ] AB16 Secure Boot auf einem Proxmox-Host: Signatur und Eintrag des Schlüssels klären, bevor der Agent dort installiert wird.
 - [ ] AB17 Header beim Wechsel der Proxmox-Kernelserie von Hand nachziehen (Betriebshinweis in `FORK.md`).
 - [ ] AB18 Fehlgeschlagener Modulbau hält ein Kernel-Update auf.
-- [ ] AB13 Abstand zum unveränderten Synology-Quelltext und Herkunft der installierten Pakete belegen.
-- [ ] AB22 Klären, ob der Backup-Server Linux-Agenten selbst aktualisiert (Agenten-Log, Aufgabenstatus); Risiko: Synologys Treiber 0.12.12 ohne die Kernel-Korrekturen des Forks.
+- [x] AB13 Abstand zum unveränderten Synology-Quelltext und Herkunft der installierten Pakete belegen. Erledigt 28.12.2026: Die früher installierten Pakete stammten aus dem Release des Upstream-Forks; der heutige Stand beruht auf per Prüfsumme festgelegten Originalen, und `verify_build.sh` belegt den Abstand.
+- [x] AB22 Klären, ob der Backup-Server Linux-Agenten selbst aktualisiert (Agenten-Log, Aufgabenstatus); Risiko: Synologys Treiber 0.12.12 ohne die Kernel-Korrekturen des Forks. Geklärt 28.12.2026: Der Backup-Server aktualisiert Linux-Agenten nicht selbst.
 
 ### Verbessern
 

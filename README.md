@@ -128,7 +128,7 @@ Alle Änderungen mit Fundstellen, das Versionsschema und der Abgleich mit dem Up
 
 ## Bauen
 
-Voraussetzungen für `build-tools/build.sh`: Linux mit `dpkg-deb`, `tar`, `gzip` und `sha256sum`; `makeself` ist optional. Gebaut werden kann auf dem Zielrechner oder auf einem anderen Rechner; dann `install.run` hinüberkopieren.
+Voraussetzungen für `build-tools/build.sh`: Linux mit `dpkg-deb`, `tar`, `gzip` und `sha256sum`; Der Build ist reproduzierbar: Derselbe Stand ergibt aus demselben Original bitgleich dasselbe `install.run`, das Skript gibt am Ende dessen SHA-256-Summe aus. Gebaut werden kann auf dem Zielrechner oder auf einem anderen Rechner; dann `install.run` hinüberkopieren.
 
 Das Skript:
 
