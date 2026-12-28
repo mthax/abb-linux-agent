@@ -7491,11 +7491,14 @@ static int ioctl_transition_inc(unsigned int minor){
 	}
 
 	//check that tracer is in active snapshot state
-	if(!test_bit(SNAPSHOT, &dev->sd_state) || !test_bit(ACTIVE, &dev->sd_state)){
+	if(!test_bit(ACTIVE, &dev->sd_state)){
 		ret = -EINVAL;
 		LOG_ERROR(ret, "device specified is not in active snapshot mode");
 		goto error;
 	}
+	//already incremental: the agent sends this ioctl twice after a backup, nothing left to do
+	if(!test_bit(SNAPSHOT, &dev->sd_state))
+		return 0;
 
 	ret = tracer_active_snap_to_inc(dev);
 	if(ret) goto error;
