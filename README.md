@@ -16,7 +16,7 @@ Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür ba
 | Wofür | Proxmox VE, Proxmox Backup Server sowie Debian und Ubuntu mit Kernel über 6.14 |
 | Gesichert | ext2, ext3, ext4 und XFS, auch auf LVM. **Nicht ZFS, nicht Btrfs**; auf Proxmox also das System des Hosts, nicht die Gäste ([Einzelheiten](#unterstützte-dateisysteme)) |
 | Stand | Release 1.0.5: Synology-Agent 3.2.4-5568 vom 21.12.2026 mit unveränderten Programmen, Kernelmodul `synosnap` 0.12.1206 |
-| Getestet | Installation, Voll- und inkrementelle Sicherung auf Proxmox VE 9, Proxmox Backup Server 4 und Ubuntu 26.04, Neustart auf Proxmox Backup Server 4; die Wiederherstellung nicht ([Einzelheiten](#getestet)) |
+| Getestet | Installation, Voll- und inkrementelle Sicherung auf Proxmox VE 9, Proxmox Backup Server 4 und Ubuntu 26.04, Neustart auf beiden Proxmox-Systemen; die Wiederherstellung nicht ([Einzelheiten](#getestet)) |
 
 ## Schnellstart
 
@@ -81,6 +81,7 @@ Stand 29.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.
 | Inkrementelle Folgesicherung | Proxmox Backup Server 4, Kernel `7.3.9-1-pve`, Release 1.0.3 | baut auf der Änderungsverfolgung des Moduls auf und ist nach 25 Sekunden abgeschlossen, ohne Fehler im Kernel-Log und im Protokoll des Agenten |
 | Neustart | Proxmox Backup Server 4, Kernel `7.3.9-1-pve`, Release 1.0.3 | Modul wird aus dem Initramfs geladen und übernimmt die Änderungsverfolgung (`journal merged`), ohne Fehler im Kernel-Log; der Agent bleibt angemeldet, die nächste Sicherung läuft inkrementell weiter |
 | Installation | Proxmox VE 9, Kernel `7.3.11-1-pve`, Stand nach Release 1.0.5 (Modul 0.12.1206, reproduzierbarer Build) | Installer läuft ohne Fehler durch, installiert die Proxmox-Header, DKMS baut das Modul, es lädt und liegt im Initramfs, der Dienst des Agenten läuft; danach Anmeldung am NAS und erste Vollsicherung des Hostsystems (27 GB in rund anderthalb Minuten) und eine inkrementelle Folgesicherung ohne Fehler im Kernel-Log |
+| Neustart | Proxmox VE 9, Kernel `7.3.11-1-pve`, Stand nach Release 1.0.5 (Modul 0.12.1206) | Modul wird aus dem Initramfs geladen und übernimmt die Änderungsverfolgung (`journal merged: 13 records applied, 0 dropped`), das Gerät bleibt im inkrementellen Modus, der Agent meldet sich wieder am NAS an; die erste Sicherung danach steht noch aus |
 
 Noch nicht getestet:
 
@@ -88,7 +89,6 @@ Noch nicht getestet:
 - Aus- und Einhängen eines gesicherten Volumes im laufenden Betrieb
 - gezielte Schreiblast während der Sicherung (belegt ist nur der normale Betrieb der Rechner)
 - Kernel-Update mit Neubau durch DKMS
-- Neustart auf Proxmox VE
 - XFS, ext2 und ext3
 - Secure Boot
 - Deinstallation
@@ -98,7 +98,7 @@ Nicht getestet und nicht geplant: die Wiederherstellung, weder einzelner Dateien
 Bekannte Auffälligkeiten:
 
 - Bis Release 1.0 lehnte das Modul den zweiten Wechsel in den inkrementellen Modus ab, den der Agent nach jeder Sicherung anfordert, wie Synologys Original. Im Kernel-Log stand dann `device specified is not in active snapshot mode: -22`, im Protokoll des Agenten `Failed to transition`. Das war nur eine Meldung; seit Release 1.0.1 meldet das Modul Erfolg, die Zeilen entfallen (mit Release 1.0.3 belegt).
-- Auf einem Host mit Containern (Proxmox VE) schreibt das Modul vereinzelt `failed to find the dentry in current mount namespace: -2` ins Kernel-Log. Die Zeile entsteht, wenn ein Dateisystem aus einem anderen Mount-Namensraum auf nur lesend umgehängt wird; der Aufruf geht danach unverändert an den Kernel. Auf die Sicherung des Hosts hatte das keine Auswirkung.
+- Auf einem Host mit Containern (Proxmox VE) schreibt das Modul `failed to find the dentry in current mount namespace: -2` ins Kernel-Log, im Betrieb vereinzelt, beim Start der Container nach einem Neustart gehäuft (45 Zeilen in fünf Minuten bei zehn Containern). Die Zeile entsteht, wenn ein Dateisystem aus einem anderen Mount-Namensraum auf nur lesend umgehängt wird; der Aufruf geht danach unverändert an den Kernel. Auf die Sicherung des Hosts hatte das keine Auswirkung.
 
 ## Kompiliertest
 

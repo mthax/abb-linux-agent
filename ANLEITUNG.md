@@ -184,7 +184,7 @@ sudo dmesg -w
 | Kernel-Log | keine Fehler außer der unten genannten Zeile |
 | NAS | die Version erscheint in der Aufgabe als erfolgreich |
 
-Bis Release 1.0 stand am Ende im Kernel-Log `device specified is not in active snapshot mode: -22` und im Protokoll des Agenten `Failed to transition`. Das war nur eine Meldung; seit Release 1.0.1 entfallen die Zeilen. Auf einem Host mit Containern kann vereinzelt `failed to find the dentry in current mount namespace: -2` im Kernel-Log stehen, ohne Auswirkung auf die Sicherung (siehe [README](README.md#getestet)).
+Bis Release 1.0 stand am Ende im Kernel-Log `device specified is not in active snapshot mode: -22` und im Protokoll des Agenten `Failed to transition`. Das war nur eine Meldung; seit Release 1.0.1 entfallen die Zeilen. Auf einem Host mit Containern kann `failed to find the dentry in current mount namespace: -2` im Kernel-Log stehen, nach einem Neustart beim Start der Container auch gehäuft, ohne Auswirkung auf die Sicherung (siehe [README](README.md#getestet)).
 
 Unsere Messwerte zur Einordnung: 16 GB in rund drei Minuten, 251 GB in rund neun Minuten. Die Last auf dem Rechner stieg dabei spürbar.
 
@@ -216,7 +216,7 @@ Laut Synology lassen sich symbolische Links über das Portal nicht zurückholen.
 
 ## 11. Neustart testen
 
-Getestet auf einem Proxmox Backup Server 4 (Release 1.0.3), unter Ubuntu noch nicht. Das Modul liegt im Initramfs und wird beim Start geladen. Nach einem Neustart prüfen:
+Getestet auf einem Proxmox Backup Server 4 (Release 1.0.3) und auf Proxmox VE 9 (Stand von Release 1.0.5), unter Ubuntu noch nicht. Das Modul liegt im Initramfs und wird beim Start geladen. Nach einem Neustart prüfen:
 
 ```bash
 cat /sys/module/synosnap/version

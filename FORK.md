@@ -114,7 +114,7 @@ Zu Bit 28: Der Kernel belegt es selbst, in 6.17 und 6.18 mit `REQ_P2PDMA`, in 6.
 
 ## Proxmox
 
-Stand 28.12.2026: umgesetzt und auf Proxmox Backup Server 4 mit Kernel `7.3.9-1-pve` getestet (Installation, Laden des Moduls, Voll- und inkrementelle Sicherung, Neustart); auf Proxmox VE 9 mit Kernel `7.3.11-1-pve` Installation (Header, Bau per DKMS, Laden des Moduls, Initramfs, Dienst), Anmeldung, erste Vollsicherung und inkrementelle Folgesicherung; der Neustart steht dort aus. Einzelheiten in der README unter „Getestet“. Synologys Installer scheitert auf Proxmox, weil es `linux-headers-<Kernel>` dort nicht gibt.
+Stand 29.12.2026: umgesetzt und auf Proxmox Backup Server 4 mit Kernel `7.3.9-1-pve` getestet (Installation, Laden des Moduls, Voll- und inkrementelle Sicherung, Neustart); auf Proxmox VE 9 mit Kernel `7.3.11-1-pve` Installation (Header, Bau per DKMS, Laden des Moduls, Initramfs, Dienst), Anmeldung, erste Vollsicherung, inkrementelle Folgesicherung und Neustart (Modul aus dem Initramfs, Änderungsverfolgung übernommen); die erste Sicherung nach dem Neustart steht dort aus. Einzelheiten in der README unter „Getestet“. Synologys Installer scheitert auf Proxmox, weil es `linux-headers-<Kernel>` dort nicht gibt.
 
 Auf Kerneln mit der Endung `-pve` installiert der Installer vor `dkms` und `make`:
 
