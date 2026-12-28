@@ -8,7 +8,7 @@ Eigenständig gepflegte Fassung. Überblick, Bauen und Installieren stehen in de
 |---|---|
 | Upstream | <https://github.com/Peppershade/abb-linux-agent>, Standard-Branch `master` |
 | Übernommener Stand | `d04e7ee` vom 11.06.2026 (jüngster Tag davor: `v3.2.0-5055`) |
-| Versionen | Agent 3.2.4-5568 (Nummer von Synology), Kernelmodul `synosnap` 0.12.1202 (eigene Nummer) |
+| Versionen | Agent 3.2.4-5568 (Nummer von Synology), Kernelmodul `synosnap` 0.12.1203 (eigene Nummer) |
 | Vorlage von Synology | Agent 3.2.4-5568 vom 21.12.2026 mit `synosnap` 0.12.12, seit 27.12.2026. Der Upstream beruht weiter auf 3.2.0-5053 mit `synosnap` 0.12.10; sein gepatchtes Modul heißt ebenfalls 0.12.12, ist aber ein anderer Treiber. |
 | Herkunft des Moduls | `dattobd` (Datto) → `elastio-snap` (Elastio, heute [Axcient](https://github.com/Axcient/elastio-snap)) → `synosnap` (Synology) |
 
@@ -58,9 +58,9 @@ Neue Fassung des Synology-Installers als Grundlage übernehmen:
 ## Versionsnummern
 
 - **Agent:** Nummer von Synology, derzeit `3.2.4-5568`. Der Agent ist bis auf die Datei `DRIVER_INFO` unverändert.
-- **Modul:** `0.12.1202` = Synologys `0.12.12` plus zwei Stellen für die Fassung des Forks (`02`; `01` war Release 1.0). Die nächste Fassung auf derselben Basis ist `0.12.1203`, auf einer Basis 0.12.13 wäre es `0.12.1301`.
+- **Modul:** `0.12.1203` = Synologys `0.12.12` plus zwei Stellen für die Fassung des Forks (`03`; `01` war Release 1.0, `02` Release 1.0.1). Die nächste Fassung auf derselben Basis ist `0.12.1204`, auf einer Basis 0.12.13 wäre es `0.12.1301`.
 - Eine vierte Stelle (`0.12.12.1`) geht nicht: Synologys `install.sh` vergleicht nur drei Felder und hielte das Modul für gleich alt. Dieselbe Nummer wie Synology geht auch nicht, weil dpkg und DKMS den Unterschied dann nicht erkennen.
-- **Folge:** Für `install.sh` ist `0.12.1202` neuer als jedes Original `0.12.x`. Ein späterer Original-Installer ersetzt das Modul also nicht, wohl aber den Agenten. Wer zu Synologys Treiber zurück will, entfernt vorher das Paket `synosnap`.
+- **Folge:** Für `install.sh` ist `0.12.1203` neuer als jedes Original `0.12.x`. Ein späterer Original-Installer ersetzt das Modul also nicht, wohl aber den Agenten. Wer zu Synologys Treiber zurück will, entfernt vorher das Paket `synosnap`.
 
 Die Version steht an mehreren Stellen und wird beim Bauen nicht aus einer Quelle abgeleitet:
 
@@ -101,6 +101,7 @@ Alle Änderungen gegenüber dem Original; Zeilen in `build-tools/patches/synosna
 | `strncpy()` ersetzt, die Funktion gibt es in Kernel 7.3 nicht mehr | 1763, 1808, 1884, 1886, `nl_debug.c:34` | eigen |
 | Keine Fehlermeldung im Kernel-Log für nicht vorhandene Geräte und unbekannte ioctls; Rückgabewerte unverändert | 7353, 7459, 7572, 7594, 7743 | Upstream |
 | `IOCTL_TRANSITION_INC` meldet Erfolg statt `-EINVAL`, wenn das Gerät schon inkrementell läuft (Agent 3.2.4 ruft es nach jeder Sicherung zweimal auf); ein nicht aktives Gerät bleibt ein Fehler | `ioctl_transition_inc()` | Upstream |
+| Lesefehler beim Kopieren der alten Daten: Der Klon zählt trotzdem als empfangen und verarbeitet. Sonst endet `snap_cow_thread()` beim Beenden des Snapshots nie (Schleife mit höchster Priorität) und `wait_for_bio_complete()` läuft jedes Mal in die Zeitüberschreitung. Im Original und in `elastio/elastio-snap` (Stand 28.12.2026) nicht behoben | `__on_bio_read_complete()`, Fehlerzweig | eigen |
 | Modulversion | `elastio-snap.h:19`, `dkms.conf:2` | eigen |
 
 Nicht übernommen ist der Rückfall des Upstreams auf `/proc/kallsyms` in `genconfig.sh`: Er kann beim Bau für einen nicht laufenden Kernel falsche Adressen einbauen. Es gilt Synologys Original: Fehlt die `System.map` eines nicht laufenden Kernels, versucht es, ein Debug-Paket zu laden, und bricht ab, wenn das scheitert.
