@@ -179,7 +179,7 @@ ANLEITUNG.md                Schritt für Schritt von null bis zur geprüften Sic
 FORK.md                     Herkunft, Abweichungen, Versionen, Upstream-Abgleich
 TODO.md                     offene Aufgaben
 changelog.md                Änderungen
-verify_build.sh             vom Upstream, prüft noch ältere Versionen
+verify_build.sh             prüft ein gebautes install.run gegen den Checkout und das Original
 ```
 
 ## Grenzen und Risiken

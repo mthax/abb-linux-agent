@@ -88,7 +88,7 @@ Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, ließe Synologys 
 - `.github/workflows/kompiliertest.yml` (neu): derselbe Kompiliertest für den GitHub-Spiegel
 - `.github/workflows/test-dkms.yml` (entfernt, 27.12.2026): Der Upstream-Workflow baute den Installer aus einer geheimen Download-Adresse, prüfte Kernel 6.14 bis 6.19 und reagierte nur auf Branches, die es hier nicht gibt. Ändert der Upstream die Datei, meldet der Merge einen Konflikt; die Datei bleibt entfernt.
 - `README.md`: seit 27.12.2026 eigene, deutsche Fassung für den Stand dieses Forks. Bei einem Upstream-Merge bleibt die eigene Fassung; Änderungen der Upstream-README nur lesen und bei Bedarf von Hand übernehmen.
-- `verify_build.sh`: unverändert vom Upstream und damit auf dem Stand älterer Versionen.
+- `verify_build.sh`: seit 28.12.2026 eigene Fassung (AB7), die Upstream-Fassung prüfte noch 3.1.0-4969 und `synosnap` 0.11.6. Das Skript packt ein gebautes `install.run` in ein temporäres Verzeichnis aus und prüft es gegen den Checkout: Dateiliste, Versionen, eingebundene Skripte in `install.sh`, Modulquellen, Rechte, `DRIVER_INFO`. Mit dem Synology-Original als zweitem Argument belegt es zusätzlich, dass Installer, Agentenpaket und Modulpaket nur an den vorgesehenen Stellen abweichen. Die Versionen liest es aus `build.sh`; die Liste der kopierten Modulquellen steht doppelt (dort und in `build.sh`) und ist bei Änderungen in beiden nachzuziehen. Bei einem Upstream-Merge bleibt die eigene Fassung.
 
 ### Kernelmodul gegen Synologys 0.12.12
 
