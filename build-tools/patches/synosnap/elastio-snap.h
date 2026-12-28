@@ -16,7 +16,7 @@
 #include <linux/ioctl.h>
 #include <linux/limits.h>
 
-#define ELASTIO_SNAP_VERSION "0.12.1201"
+#define ELASTIO_SNAP_VERSION "0.12.1202"
 #define ELASTIO_IOCTL_MAGIC 'A' // 0x41
 
 struct setup_params{
