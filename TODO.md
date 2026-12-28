@@ -9,7 +9,7 @@ Von Manuel am 27.12.2026 gewählt, Umsetzung nach Fork und Doku.
 - [x] AB8 Kompiliertest des Moduls in GitLab-CI gegen die eingesetzten Kernel. Stand 27.12.2026: Pipeline laut Manuel durchgelaufen; derselbe Test läuft als GitHub Action im Spiegel, erster Lauf am 27.12.2026 für alle vier Kernel grün.
 - [x] AB14 Proxmox-Header im Installer. Stand 27.12.2026: auf einem Proxmox Backup Server 4 mit Kernel 7.3.9-1-pve installiert; Header, DKMS-Bau und Laden des Moduls ohne Fehler.
 - [ ] AB15 Modul gegen Kernel 7.3 bauen. Stand 27.12.2026: `strncpy()` ersetzt, das es in 7.3 nicht mehr gibt; Syntax und Symbole gegen die Proxmox-Header geprüft, Kompiliertest steht aus.
-- [ ] AB26 Zweiter Aufruf von `IOCTL_TRANSITION_INC` nach der Sicherung endet mit `-EINVAL` und einer Fehlerzeile im Agentenprotokoll. Geklärt am 28.12.2026: Die Folgesicherung läuft trotzdem inkrementell, es ist nur eine Logmeldung. Offen: entscheiden, ob die Upstream-Änderung (Erfolg melden) übernommen wird, damit die Fehlerzeile verschwindet (Modulversion dann 0.12.1202). Stand 28.12.2026: Upstream-Änderung übernommen (Erfolg statt `-EINVAL`), Modul 0.12.1202 für Release 1.0.1; Der Installer tauscht dabei auch den gleich alten Agenten (`agent_driver_info.sh`). Kompiliertest, Build-Lauf und Erprobung auf einem Rechner stehen aus.
+- [x] AB26 Zweiter Aufruf von `IOCTL_TRANSITION_INC` nach der Sicherung endet mit `-EINVAL` und einer Fehlerzeile im Agentenprotokoll. Geklärt am 28.12.2026: Die Folgesicherung läuft trotzdem inkrementell, es ist nur eine Logmeldung. Offen: entscheiden, ob die Upstream-Änderung (Erfolg melden) übernommen wird, damit die Fehlerzeile verschwindet (Modulversion dann 0.12.1202). Stand 28.12.2026: Upstream-Änderung übernommen (Erfolg statt `-EINVAL`), Modul 0.12.1202 für Release 1.0.1; Der Installer tauscht dabei auch den gleich alten Agenten (`agent_driver_info.sh`). Kompiliertest, Build-Lauf und Erprobung auf einem Rechner stehen aus. Erledigt 28.12.2026: Sicherung mit Release 1.0.3 auf einem Proxmox Backup Server ohne die Fehlerzeilen.
 - [ ] AB9 Reproduzierbarer Build und nicht öffentliche Ablage von `install.run` mit Prüfsumme.
 
 ## Befunde der Analyse vom 27.12.2026
@@ -18,10 +18,10 @@ Nur Vorschläge, noch nicht beauftragt.
 
 ### Korrigieren
 
-- [ ] AB1 `genconfig.sh`: Rückfall auf `/proc/kallsyms` liefert für einen nicht laufenden Kernel falsche Adressen. Stand 27.12.2026: Rückfall entfernt (Synologys Original), Kompiliertest steht aus.
+- [x] AB1 `genconfig.sh`: Rückfall auf `/proc/kallsyms` liefert für einen nicht laufenden Kernel falsche Adressen. Stand 27.12.2026: Rückfall entfernt (Synologys Original), Kompiliertest steht aus. Erledigt 28.12.2026: Kompiliertest grün, DKMS-Bau auf einem Proxmox Backup Server.
 - [ ] AB2 `genconfig.sh`: lädt ein Debug-Paket ohne Signaturprüfung und entpackt es als root.
-- [ ] AB3 `build.sh`: prüft Version und Prüfsumme des Originals nicht und meldet Ersetzungen als erfolgt, die nicht gegriffen haben. Stand 27.12.2026: Prüfsummen und Kontrolle von `DRIVER_INFO` eingebaut, noch kein Build gelaufen.
-- [ ] AB4 `main.c`: Lesefehler beim COW-Klon führt beim Beenden zur Endlosschleife im COW-Thread. Stand 28.12.2026: Zähler im Fehlerzweig ergänzt, Modul 0.12.1203 für Release 1.0.2; Kompiliertest steht aus, der Fehlerfall selbst ist nicht nachgestellt.
+- [x] AB3 `build.sh`: prüft Version und Prüfsumme des Originals nicht und meldet Ersetzungen als erfolgt, die nicht gegriffen haben. Stand 27.12.2026: Prüfsummen und Kontrolle von `DRIVER_INFO` eingebaut, noch kein Build gelaufen. Erledigt 28.12.2026: `build.sh` lief mit Prüfsummenprüfung durch.
+- [x] AB4 `main.c`: Lesefehler beim COW-Klon führt beim Beenden zur Endlosschleife im COW-Thread. Stand 28.12.2026: Zähler im Fehlerzweig ergänzt, Modul 0.12.1203 für Release 1.0.2; Kompiliertest steht aus, der Fehlerfall selbst ist nicht nachgestellt. Erledigt 28.12.2026: in Release 1.0.2, Normalfall mit 1.0.3 erprobt, Fehlerfall ungetestet.
 - [ ] AB5 `main.c`: Verdacht auf Überlast des COW-Threads (Ersteinschätzung, Hypothese; ohne Vorrang).
 - [ ] AB6 `main.c`: Schwächen beim Einhängen in den I/O-Pfad (doppelte Queue-Referenz bei Partitionen, Wiedereintritt aus dem Device-Mapper). Stand 28.12.2026: Die fehlende Freigabe der Sperre in `elastio_snap_get_file_extents()` ist behoben (Modul 0.12.1204, Release 1.0.3); die beiden anderen Punkte bleiben.
 - [ ] AB7 `verify_build.sh` prüft noch die alten Versionen 3.1.0-4969 und 0.11.6.
