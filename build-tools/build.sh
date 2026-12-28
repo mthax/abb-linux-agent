@@ -17,7 +17,7 @@ umask 022
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PATCHES_DIR="$SCRIPT_DIR/patches"
 AGENT_VERSION="3.2.4-5568"
-SYNOSNAP_VERSION="0.12.1202"
+SYNOSNAP_VERSION="0.12.1203"
 # Originale, auf denen die Patches beruhen. Andere Fassungen lehnt das Skript ab.
 ORIG_SYNOSNAP_VERSION="0.12.12"
 ORIG_AGENT_SHA256="4c77380a1ba955e2bf456e71d8ceff521b24c31b19768109978d502e3456f332"
@@ -230,7 +230,7 @@ else
     cat > "$OUTPUT_FILE" << 'HEADER'
 #!/bin/bash
 # Synology Active Backup for Business Agent - Patched installer
-# Kernel 6.15-7.3 patches (3.2.4-5568, synosnap 0.12.1202)
+# Kernel 6.15-7.3 patches (3.2.4-5568, synosnap 0.12.1203)
 echo "Synology Active Backup for Business Agent"
 echo "Extracting..."
 
