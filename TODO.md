@@ -19,7 +19,7 @@ Nur Vorschläge, noch nicht beauftragt.
 ### Korrigieren
 
 - [x] AB1 `genconfig.sh`: Rückfall auf `/proc/kallsyms` liefert für einen nicht laufenden Kernel falsche Adressen. Stand 27.12.2026: Rückfall entfernt (Synologys Original), Kompiliertest steht aus. Erledigt 28.12.2026: Kompiliertest grün, DKMS-Bau auf einem Proxmox Backup Server.
-- [ ] AB2 `genconfig.sh`: lädt ein Debug-Paket ohne Signaturprüfung und entpackt es als root.
+- [ ] AB2 `genconfig.sh`: lädt ein Debug-Paket ohne Signaturprüfung und entpackt es als root. Stand 28.12.2026: Das Paket holt jetzt `apt-get download`, das die Echtheit prüft (Modul 0.12.1206, Release 1.0.5); im Fehlerfall wird aufgeräumt. Mit Attrappen getestet, mit echtem Paket lief der Zweig nicht (kein Debian-Rechner).
 - [x] AB3 `build.sh`: prüft Version und Prüfsumme des Originals nicht und meldet Ersetzungen als erfolgt, die nicht gegriffen haben. Stand 27.12.2026: Prüfsummen und Kontrolle von `DRIVER_INFO` eingebaut, noch kein Build gelaufen. Erledigt 28.12.2026: `build.sh` lief mit Prüfsummenprüfung durch.
 - [x] AB4 `main.c`: Lesefehler beim COW-Klon führt beim Beenden zur Endlosschleife im COW-Thread. Stand 28.12.2026: Zähler im Fehlerzweig ergänzt, Modul 0.12.1203 für Release 1.0.2; Kompiliertest steht aus, der Fehlerfall selbst ist nicht nachgestellt. Erledigt 28.12.2026: in Release 1.0.2, Normalfall mit 1.0.3 erprobt, Fehlerfall ungetestet.
 - [ ] AB5 `main.c`: Verdacht auf Überlast des COW-Threads (Ersteinschätzung, Hypothese; ohne Vorrang).
