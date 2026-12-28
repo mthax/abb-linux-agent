@@ -15,7 +15,7 @@ Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür ba
 |---|---|
 | Wofür | Proxmox VE, Proxmox Backup Server sowie Debian und Ubuntu mit Kernel über 6.14 |
 | Gesichert | ext2, ext3, ext4 und XFS, auch auf LVM. **Nicht ZFS, nicht Btrfs**; auf Proxmox also das System des Hosts, nicht die Gäste ([Einzelheiten](#unterstützte-dateisysteme)) |
-| Stand | Release 1.0.1: Synology-Agent 3.2.4-5568 vom 21.12.2026 mit unveränderten Programmen, Kernelmodul `synosnap` 0.12.1202 |
+| Stand | Release 1.0.2: Synology-Agent 3.2.4-5568 vom 21.12.2026 mit unveränderten Programmen, Kernelmodul `synosnap` 0.12.1203 |
 | Getestet | Installation und Sicherung auf Proxmox Backup Server 4 und Ubuntu 26.04; Wiederherstellung noch nicht ([Einzelheiten](#getestet)) |
 
 ## Schnellstart
@@ -24,7 +24,7 @@ Auf dem Zielrechner (Debian, Ubuntu oder Proxmox, x86_64). Vorher einen Rückweg
 
 ```bash
 sudo apt install git unzip wget
-git clone --branch v1.0.1 https://github.com/mthax/abb-linux-agent.git
+git clone --branch v1.0.2 https://github.com/mthax/abb-linux-agent.git
 cd abb-linux-agent
 wget -O original.zip 'https://global.synologydownload.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568/Linux/x86_64/Synology%20Active%20Backup%20for%20Business%20Agent-3.2.4-5568-x64-deb.zip'
 unzip original.zip -d original
@@ -42,7 +42,7 @@ sudo abb-cli -s
 
 - `wget` lädt Synologys Original-Installer 3.2.4-5568 (Linux, x64, deb) aus dem [Synology-Archiv](https://archive.synology.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568). `build.sh` packt ihn mit dem Modul dieses Forks neu und bricht ab, wenn es nicht genau diese Fassung ist.
 - `abb-cli -c` fragt nach Adresse, Benutzer und Kennwort des NAS und entfällt bei einer Aktualisierung. `abb-cli -h` zeigt alle Befehle.
-- `dkms status` soll `synosnap/0.12.1202, <Kernel>, x86_64: installed` zeigen.
+- `dkms status` soll `synosnap/0.12.1203, <Kernel>, x86_64: installed` zeigen.
 - Jeden Schritt mit Prüfungen und erwarteten Ausgaben, bis zur geprüften Sicherung, beschreibt die [ANLEITUNG.md](ANLEITUNG.md).
 
 ## Unterstützte Dateisysteme
@@ -62,7 +62,7 @@ Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork änd
 
 ## Getestet
 
-Stand 28.12.2026, alles mit Release 1.0. Release 1.0.1 ändert am Modul nur die Antwort auf einen doppelten `IOCTL_TRANSITION_INC` und ist darüber hinaus nicht eigens getestet.
+Stand 28.12.2026, alles mit Release 1.0. Die Releases 1.0.1 und 1.0.2 ändern am Modul nur die Antwort auf einen doppelten `IOCTL_TRANSITION_INC` und die Zählung nach einem Lesefehler; sie sind darüber hinaus nicht eigens getestet.
 
 **Vor dem produktiven Einsatz selbst testen:** zuerst auf einem Rechner installieren, der sich zurücksetzen lässt (Snapshot oder Sicherung), dort sichern und eine Wiederherstellung prüfen.
 
@@ -112,7 +112,7 @@ Der Kompiliertest baut das Modul per DKMS gegen diese Kernel, ohne den Synology-
 
 - **Proxmox:** Auf Kerneln mit der Endung `-pve` verlangt der Installer `proxmox-headers-<Kernel>` und das Metapaket der Kernelserie statt `linux-headers-<Kernel>`. Besonderheiten im Betrieb, etwa Kernel-Updates und der Wechsel der Kernelserie, stehen in [FORK.md](FORK.md#proxmox).
 - **Neuere Kernel:** `freeze_super()` mit drittem Argument (ab 6.17), kein eigenes Flag mehr auf Bit 28 von `bio->bi_opf` (der Kernel belegt es selbst; in 6.17 und 6.18 führte das zu beschädigten Dateien), Ersatz für `strncpy()` (fehlt ab 7.3).
-- **Eigene Modulversion:** `0.12.1202` statt `0.12.12`, damit dpkg und DKMS das Modul von Synologys Original unterscheiden.
+- **Eigene Modulversion:** `0.12.1203` statt `0.12.12`, damit dpkg und DKMS das Modul von Synologys Original unterscheiden.
 - **Geprüfte Eingabe:** Der Build bricht ab, wenn der Original-Installer nicht die erwartete Fassung ist.
 
 Alle Änderungen mit Fundstellen, das Versionsschema und der Abgleich mit dem Upstream stehen in [FORK.md](FORK.md).
@@ -158,7 +158,7 @@ sudo dpkg -r synosnap
 Bleibt nach einem gescheiterten Bau ein Rest in DKMS zurück:
 
 ```bash
-sudo dkms remove synosnap/0.12.1202 --all
+sudo dkms remove synosnap/0.12.1203 --all
 ```
 
 ## Aufbau
