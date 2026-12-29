@@ -42,10 +42,11 @@ fail() { echo "[FAIL] $*" >&2; exit 1; }
 # Versionen und Prüfsummen stehen nur in build.sh, damit sie hier nicht veralten.
 read_var() { sed -n "s/^$1=\"\(.*\)\"$/\1/p" "$BUILD_SH" | head -1; }
 
-# Baut das Modul aus /usr/src/synosnap-<Version> für den Kernel $1, legt es samt Kennung ab und lädt es, wenn $1 der
-# laufende Kernel ist.
+# Baut das Modul aus /usr/src/synosnap-<Version> für den Kernel $1 und legt es samt Kennung ab. Geladen wird es nur,
+# wenn der Quellbaum genau der laufende Kernel ist; sonst liegt es für den nächsten Start bereit. Mit $2 = "live" ist
+# alles andere ein Fehler (Erstinstallation).
 build_module() {
-	local kernel="$1" kdir="/lib/modules/$1/build" extra="/lib/modules/$1/extra" tree_version id log
+	local kernel="$1" kdir="/lib/modules/$1/build" extra="/lib/modules/$1/extra" tree_version id log live=no
 	local src="/usr/src/synosnap-${SYNOSNAP_VERSION}"
 
 	[ -f "$kdir/.config" ] && [ -f "$kdir/System.map" ] \
@@ -57,12 +58,14 @@ build_module() {
 		|| fail "Quellbaum $kdir ist nicht für Kernel $kernel gebaut"
 	tree_version="$(sed -n 's/^#define UTS_VERSION "\(.*\)"$/\1/p' "$kdir/include/generated/utsversion.h" 2>/dev/null || true)"
 	[ -n "$tree_version" ] || fail "Quellbaum $kdir ist nicht gebaut (utsversion.h fehlt)"
-	# Für den laufenden Kernel muss der Quellbaum genau dieser Kernel sein, sonst stammen die Adressen aus einer fremden
-	# System.map. Für einen anderen Kernel gilt die Kennung des Quellbaums; passt sie beim Start nicht, lädt der Wächter nicht.
-	if [ "$kernel" = "$RUNNING" ] && [ "$tree_version" != "$(uname -v)" ]; then
-		fail "Quellbaum ($tree_version) ist nicht der laufende Kernel ($(uname -v)); neu starten oder '--rebuild-module $kernel' angeben"
-	fi
+	# Die Adressen kommen aus der System.map des Quellbaums. Zum laufenden Kernel passen sie nur, wenn der Quellbaum genau
+	# dieser Kernel ist. Ist er neuer (gleiche Version neu gebaut) oder für einen anderen Kernel, gilt seine Kennung;
+	# passt sie beim Start nicht zum dann laufenden Kernel, lädt der Wächter das Modul nicht.
 	id="$kernel $tree_version"
+	[ "$id" = "$RUNNING $(uname -v)" ] && live=yes
+	if [ "$live" = "no" ] && [ "${2:-}" = "live" ]; then
+		fail "Quellbaum ($id) ist nicht der laufende Kernel ($RUNNING $(uname -v)); erst in den neuen Kernel starten"
+	fi
 
 	# genconfig.sh sucht die System.map zuerst unter /lib/modules/<Kernel>/System.map. Ein selbst gebauter Kernel legt sie
 	# dort nicht ab, ohne sie fiele das Skript auf /proc/kallsyms zurück.
@@ -80,7 +83,7 @@ build_module() {
 	[ -f "$src/synosnap.ko" ] || fail "synosnap.ko fehlt nach dem Bau"
 	ok "Modul gebaut"
 
-	if [ "$kernel" = "$RUNNING" ] && [ -d /sys/module/synosnap ]; then
+	if [ "$live" = "yes" ] && [ -d /sys/module/synosnap ]; then
 		systemctl stop "$SERVICE" 2>/dev/null || true
 		# nach einem Modulwechsel ist die erste Sicherung eine Vollsicherung
 		rmmod synosnap || fail "geladenes Modul lässt sich nicht entladen (läuft eine Sicherung?)"
@@ -89,12 +92,12 @@ build_module() {
 	echo "$id" > "$extra/synosnap.built-for"
 	depmod -a "$kernel"
 
-	if [ "$kernel" = "$RUNNING" ]; then
+	if [ "$live" = "yes" ]; then
 		modprobe synosnap || fail "Modul lässt sich nicht laden, siehe dmesg"
 		[ "$(cat /sys/module/synosnap/version)" = "$SYNOSNAP_VERSION" ] || fail "geladen ist nicht Modul ${SYNOSNAP_VERSION}"
 		ok "Modul ${SYNOSNAP_VERSION} geladen"
 	else
-		ok "Modul für $kernel abgelegt; es wird beim Start dieses Kernels geladen"
+		ok "Modul für '$id' abgelegt; es wird beim Start dieses Kernels geladen"
 	fi
 }
 
@@ -155,9 +158,10 @@ if [ "${1:-}" = "--rebuild-module" ]; then
 		|| fail "synosnap ${SYNOSNAP_VERSION} ist nicht installiert; zuerst mit dem Original-Installer installieren"
 	build_module "${2:-$RUNNING}"
 	# Der Agent prüft das Modul beim Start des Dienstes.
-	if [ "${2:-$RUNNING}" = "$RUNNING" ] && systemctl is-enabled --quiet "$SERVICE" 2>/dev/null; then
-		systemctl restart "$SERVICE"
-		ok "Dienst neu gestartet"
+	if [ -d /sys/module/synosnap ] && systemctl is-enabled --quiet "$SERVICE" 2>/dev/null \
+		&& ! systemctl is-active --quiet "$SERVICE"; then
+		systemctl start "$SERVICE"
+		ok "Dienst gestartet"
 	fi
 	exit 0
 fi
@@ -170,7 +174,7 @@ trap 'rm -rf "$WORKDIR"' EXIT
 # --- Original entpacken (makeself, wie in build.sh; der Kopf des Installers wird nicht ausgeführt) ---
 info "Original-Installer entpacken"
 mkdir -p "$WORKDIR/payload" "$WORKDIR/snap/data" "$WORKDIR/agent/data"
-SCRIPT_END_LINE="$(grep -a -n 'eval $finish; exit $res' "$INPUT" | head -1 | cut -d: -f1)"
+SCRIPT_END_LINE="$(grep -a -n 'eval $finish; exit $res' "$INPUT" | head -1 | cut -d: -f1 || true)"
 [ -n "$SCRIPT_END_LINE" ] || fail "kein makeself-Installer von Synology"
 OFFSET="$(head -n "$SCRIPT_END_LINE" "$INPUT" | wc -c)"
 tail -c +"$((OFFSET + 1))" "$INPUT" | gzip -cd | tar -xf - -C "$WORKDIR/payload"
@@ -234,7 +238,7 @@ chmod 0755 "$GUARD"
 mkdir -p "$(dirname "$MODPROBE_CONF")"
 echo "install synosnap $GUARD \$CMDLINE_OPTS" > "$MODPROBE_CONF"
 
-build_module "$RUNNING"
+build_module "$RUNNING" live
 # liest der Agent wie nach Synologys postinst
 echo "DRIVER_INSTALL_RESULT=0" > "$SNAP_DIR/result"
 if [ -f "$AGENT_DIR/data/snapshot-history-db.sqlite" ]; then
