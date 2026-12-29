@@ -58,7 +58,7 @@ Neue Fassung des Synology-Installers als Grundlage übernehmen:
 ## Versionsnummern
 
 - **Agent:** Nummer von Synology, derzeit `3.2.4-5568`. Der Agent ist bis auf die Datei `DRIVER_INFO` unverändert.
-- **Modul:** `0.12.1206` = Synologys `0.12.12` plus zwei Stellen für die Fassung des Forks (`06`; `01` war Release 1.0, danach je Release eine weiter). Die nächste Fassung auf derselben Basis ist `0.12.1207`, auf einer Basis 0.12.13 wäre es `0.12.1301`.
+- **Modul:** `0.12.1206` = Synologys `0.12.12` plus zwei Stellen für die Fassung des Forks (`06`; `01` war Release 1.0, bis Release 1.0.5 je Release eine weiter). Sie steigt nur, wenn sich das Modul ändert: Release 1.1.0 bringt Gentoo und den reproduzierbaren Build und behält `0.12.1206`. Die nächste Fassung auf derselben Basis ist `0.12.1207`, auf einer Basis 0.12.13 wäre es `0.12.1301`.
 - Eine vierte Stelle (`0.12.12.1`) geht nicht: Synologys `install.sh` vergleicht nur drei Felder und hielte das Modul für gleich alt. Dieselbe Nummer wie Synology geht auch nicht, weil dpkg und DKMS den Unterschied dann nicht erkennen.
 - **Folge:** Für `install.sh` ist `0.12.1206` neuer als jedes Original `0.12.x`. Ein späterer Original-Installer ersetzt das Modul also nicht, wohl aber den Agenten. Wer zu Synologys Treiber zurück will, entfernt vorher das Paket `synosnap`.
 
@@ -134,39 +134,63 @@ Grenzen und Betrieb:
 
 ## Gentoo
 
-Stand 29.12.2026: in Arbeit. Getestet auf einer VM mit selbst gebautem Kernel `7.4.0-gentoo` (gcc 16.2, systemd, kein Initramfs, `/` auf XFS): Bau und Laden des Moduls, Installation mit `build-tools/install-gentoo.sh`, Start des Agentendienstes, der Wächter und der Neubau des Moduls. **Nicht getestet:** Anmeldung am NAS, Sicherung, Neustart, ein echter Kernel-Neubau.
+Stand 29.12.2026: in Arbeit, enthalten ab Release 1.1.0. Die Anleitung zum Nachbauen steht in der [README](README.md#gentoo), hier stehen Aufbau und Gründe.
 
-Gentoo hat weder `dpkg` noch `apt`, deshalb gibt es dort kein `install.run`. `build-tools/install-gentoo.sh` nimmt Synologys Original-Installer, prüft die beiden Pakete per SHA-256 (Versionen und Summen aus `build.sh`), entpackt sie mit `ar` und `tar` und legt die Dateien an dieselben Orte wie `dpkg` auf Debian. Das Modul baut es mit `make` aus `/usr/src/synosnap-<Version>` gegen den Kernel, ohne DKMS.
+Getestet auf einer VM mit selbst gebautem Kernel `7.4.0-gentoo` (gcc 16.2, glibc 2.44, systemd, BIOS-Start mit GRUB, kein Initramfs, `/` auf XFS direkt auf einer Partition): Bau des Moduls ohne Warnung und ohne Änderung am Quelltext (dieselben 57 erkannten Kernel-Merkmale wie für `7.3.11-1-pve`), Laden und Entladen, Installation und erneute Installation mit `build-tools/install-gentoo.sh`, Start des Agentendienstes, der Wächter bei verfälschter Kennung, `--rebuild-module` und der Haken für `kernel-install`, von Hand aufgerufen (Modul passt schon, Neubau bei geladenem und bei entladenem Modul, auch unter den Variablen eines Kernel-`make`, unbekannter Kernel, `remove`). **Nicht getestet:** Anmeldung am NAS, Sicherung, Neustart, ein echtes `make install` mit neu gebautem Kernel und `--uninstall`.
 
-```bash
-sudo bash build-tools/install-gentoo.sh original/install.run     # Erstinstallation, neuer Stand des Forks
-sudo bash build-tools/install-gentoo.sh --rebuild-module          # Modul für den laufenden Kernel neu bauen
-sudo bash build-tools/install-gentoo.sh --rebuild-module 7.4.1-gentoo   # für einen gebauten, noch nicht gestarteten Kernel
-sudo bash build-tools/install-gentoo.sh --uninstall
-```
+### Warum ein eigenes Skript
 
-Voraussetzungen:
+Gentoo hat weder `dpkg` noch `apt`; Synologys `install.sh` bricht dort ab, und `build.sh` braucht `dpkg-deb`. `install-gentoo.sh` arbeitet deshalb direkt mit Synologys Original-Installer:
 
-- systemd (der Agent bringt nur eine systemd-Unit mit), x86_64, `gcc`, `make`, `ar`, `xz`.
-- Kernel mit `CONFIG_MODULES`, `CONFIG_FUNCTION_TRACER`, `CONFIG_DYNAMIC_FTRACE`, `CONFIG_KPROBES` und `CONFIG_KALLSYMS`. Das Skript prüft das und bricht sonst ab.
-- Gebauter Kernelquellbaum unter `/lib/modules/<Kernel>/build` mit `.config` und `System.map`. Das Skript legt `/lib/modules/<Kernel>/System.map` als Link darauf an, weil `genconfig.sh` die Datei dort sucht.
+1. entpackt ihn, ohne seinen Kopf auszuführen, und prüft die beiden Pakete per SHA-256 (Versionen und Summen liest es aus `build.sh`),
+2. entpackt die Pakete mit `ar` und `tar`,
+3. legt die Modulquellen nach `/usr/src/synosnap-<Version>` und kopiert die Dateien aus `build-tools/patches/synosnap/` darüber (dieselbe Liste wie in `build.sh`),
+4. baut das Modul mit `make` gegen den Kernel und legt es nach `/lib/modules/<Kernel>/extra/`, ohne DKMS,
+5. legt die übrigen Dateien an dieselben Orte wie `dpkg` und setzt in `DRIVER_INFO` die Modulversion,
+6. aktiviert und startet die systemd-Unit des Agenten.
 
-Der Wächter: Das Modul kompiliert Adressen aus der `System.map` fest ein. Baut man einen Kernel unter gleicher Versionsnummer neu, ändern sich diese Adressen, `vermagic` aber nicht; das alte Modul würde geladen und liefe mit falschen Adressen. Das Skript legt deshalb neben das Modul die Kennung des Kernels, für den es gebaut ist (`/lib/modules/<Kernel>/extra/synosnap.built-for`, Inhalt wie `uname -r` und `uname -v`), und trägt in `/etc/modprobe.d/synosnap.conf` einen Wächter ein (`/opt/synosnap/gentoo-modprobe-guard`). Passt die Kennung nicht zum laufenden Kernel, wird das Modul nicht geladen, im Kernel-Log steht eine Zeile dazu, und `systemd-modules-load.service` gilt als fehlgeschlagen. Es gibt dann keine Sicherung, bis das Modul neu gebaut ist.
+Was auf dem Rechner landet:
 
-Abläufe bei Updates:
+| Datei | Herkunft | Zweck |
+|---|---|---|
+| `/lib/modules/<Kernel>/extra/synosnap.ko` | gebaut | Kernelmodul |
+| `/lib/modules/<Kernel>/extra/synosnap.built-for` | Skript | Kennung des Kernelbaus, für den das Modul gebaut ist |
+| `/lib/modules/<Kernel>/System.map` | Skript, Link auf `build/System.map` | `genconfig.sh` sucht die Datei dort; nur angelegt, wenn sie dort und unter `/boot` fehlt |
+| `/usr/src/synosnap-<Version>/` | Synology und dieser Fork | Modulquellen für spätere Neubauten |
+| `/etc/modules-load.d/synosnap.conf` | Synology | lädt das Modul beim Start |
+| `/etc/modprobe.d/synosnap.conf`, `/opt/synosnap/gentoo-modprobe-guard` | Skript | Wächter, siehe unten |
+| `/etc/kernel/install.d/95-synosnap.install` | Skript | Haken für `kernel-install`, siehe unten |
+| `/opt/synosnap/install-gentoo.sh`, `/opt/synosnap/gentoo.conf` | Skript | Kopie des Skripts und installierte Modulversion, damit Haken und `--rebuild-module` ohne Checkout laufen |
+| `/bin/sbdctl`, `/usr/lib/synosnap/libsynosnap.so*`, `/opt/synosnap/` | Synology | Werkzeug und Bibliothek zum Modul |
+| `/usr/lib/systemd/system-shutdown/synosnap.shutdown` | Synology | hängt `/` beim Herunterfahren nur lesend ein |
+| `/bin/abb-cli`, `/opt/Synology/ActiveBackupforBusiness/`, `/etc/systemd/system/synology-active-backup-business-linux-service.service` | Synology | Agent |
 
-- **Kernel neu gebaut, gleiche oder neue Version:** nach `make`, `make modules_install` und `make install`, aber vor dem Neustart `--rebuild-module <Kernel>` aufrufen. Das Modul wird gegen den neuen Quellbaum gebaut und abgelegt, das geladene bleibt bis zum Neustart. Danach neu starten und mit `lsmod` und `abb-cli -s` prüfen. Wichtig: zwischen `--rebuild-module` und dem Neustart den Kernel nicht noch einmal bauen, sonst passt die Kennung nicht mehr.
-- **Vergessen:** Nach dem Neustart lädt der Wächter das Modul nicht. `--rebuild-module` ohne Kernelangabe baut es für den laufenden Kernel, lädt es und startet den Dienst.
-- **Neue Kernelserie** (z. B. 7.4 auf 7.5): vorher prüfen, ob das Modul dagegen baut und ob die nachgebauten Kernelstrukturen noch stimmen (siehe README, „Grenzen und Risiken“). Baut es nicht, bricht `--rebuild-module` mit Fehler ab; der Kernel startet trotzdem, nur ohne Sicherung. Die ftrace-Optionen bei `make oldconfig` behalten.
-- **Neuer Stand dieses Forks** (neues Modul oder neue Synology-Basis): Checkout aktualisieren, bei neuer Basis das neue Original laden, dann das Skript wie bei der Erstinstallation aufrufen. Anmeldung und Protokolle des Agenten bleiben erhalten. Nicht während einer laufenden Sicherung.
-- **Nach jedem Wechsel des Moduls** ist die erste Sicherung laut Synology eine Vollsicherung.
-- **Paket-Updates über Portage** berühren die Dateien nicht; Portage kennt sie nicht. Der Agent bringt seine Bibliotheken selbst mit.
+Nicht übernommen werden Synologys Haken für `apt`, `dpkg`, initramfs-tools und die Kernelpakete von Debian; es gibt sie auf Gentoo nicht. Portage kennt keine dieser Dateien.
 
-Grenzen:
+### Der Wächter
 
-- **Kein Initramfs:** Auf Debian lädt ein Skript im Initramfs das Modul und übernimmt die Änderungsverfolgung, bevor `/` eingehängt wird. Das fehlt hier. Ob die Sicherung nach einem Neustart inkrementell bleibt, ist nicht getestet; zu rechnen ist mit einer Vollsicherung nach jedem Neustart.
-- **Kein automatischer Neubau:** Anders als mit DKMS baut nichts das Modul von selbst neu.
-- **OpenRC** wird nicht unterstützt.
+Das Modul kompiliert Adressen aus der `System.map` fest ein (`kernel-config.h`). Auf Gentoo baut man einen Kernel oft unter gleicher Versionsnummer neu, etwa nach einer geänderten Option. Dann ändern sich die Adressen, `vermagic` aber nicht: Das alte Modul würde geladen und riefe Kernelfunktionen an falschen Adressen auf. DKMS kennt den Fall nicht, weil Distributionskernel bei jedem Bau eine neue Versionsnummer tragen.
+
+Das Skript schreibt deshalb neben das Modul, für welchen Kernelbau es gebaut ist: Version und Bauzeile, wie `uname -r` und `uname -v` sie ausgeben (aus `include/generated/utsversion.h` des Quellbaums). `/etc/modprobe.d/synosnap.conf` leitet jedes `modprobe synosnap` über den Wächter. Der lädt nur, wenn die Kennung zum laufenden Kernel passt. Sonst schreibt er eine Zeile ins Kernel-Log, `systemd-modules-load.service` gilt als fehlgeschlagen, und es gibt keine Sicherung, bis das Modul neu gebaut ist. `insmod` umgeht den Wächter.
+
+### Kernel-Updates: Haken für kernel-install
+
+`kernel-install` (systemd) führt beim Installieren eines Kernels alle Skripte unter `/etc/kernel/install.d/*.install` aus. Auf Gentoo ruft `make install` das Programm `installkernel` auf, und das reicht an `kernel-install` weiter, wenn `sys-kernel/installkernel` mit `USE=systemd` gebaut ist. Der Haken `95-synosnap.install` ruft bei `add` die Kopie des Skripts mit `--kernel-hook <Kernel>` auf:
+
+- Das Modul wird gegen den Quellbaum unter `/lib/modules/<Kernel>/build` gebaut und samt Kennung abgelegt. Ein geladenes Modul bleibt bis zum Neustart unangetastet.
+- Liegt schon ein Modul für genau diesen Kernelbau da, passiert nichts.
+- Der Bau läuft in leerer Umgebung (`env -i`), weil das `make install` des Kernels Variablen exportiert, die einen zweiten Kernel-Bau stören.
+- Scheitert der Bau, meldet der Haken das und endet trotzdem mit 0: Der Kernel wird installiert und startet, nur ohne Modul und ohne Sicherung. Das ist anders als auf Debian, wo ein gescheiterter Modulbau das Kernel-Update aufhält. Grund: Ein selbst gebauter Kernel soll nicht an einem Sicherungsmodul hängen bleiben; der Wächter und die fehlgeschlagene Unit zeigen den Zustand an.
+- Bei `remove` löscht der Haken Modul, Kennung und den Link auf die `System.map` aus `/lib/modules/<Kernel>`.
+
+Was der Haken nicht abdeckt: einen von Hand nach `/boot` kopierten Kernel, ein `installkernel` ohne `USE=systemd` und einen erneuten Bau nach `make install` ohne erneutes `make install`. In allen drei Fällen greift der Wächter, und `/opt/synosnap/install-gentoo.sh --rebuild-module [Kernel]` behebt es.
+
+### Grenzen
+
+- **Kein Initramfs:** Auf Debian lädt ein Skript im Initramfs das Modul, hängt `/` kurz nur lesend ein und übernimmt die Änderungsverfolgung (`/etc/synosnap/dla/reload_*`), bevor `/` eingehängt wird. Das fehlt hier. Ob die Sicherung nach einem Neustart inkrementell bleibt, ist nicht getestet; zu rechnen ist mit einer Vollsicherung nach jedem Neustart.
+- **Neue Kernelserie:** Der Kompiliertest deckt Gentoo nicht ab. Vor einem Sprung (z. B. 7.4 auf 7.5) prüfen, ob das Modul baut und ob die nachgebauten Kernelstrukturen noch stimmen (README, „Grenzen und Risiken“).
+- **OpenRC** wird nicht unterstützt, der Agent bringt nur eine systemd-Unit mit.
+- **Der Agent ruft `dkms install` auf**, wenn das Modul beim Start des Dienstes nicht geladen ist. Das scheitert auf Gentoo ohne Folgen; geladen wird über `modules-load.d` und den Wächter.
 
 ## Kompiliertest
 
