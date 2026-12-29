@@ -85,14 +85,14 @@ Stand 29.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.
 | Neustart | Proxmox VE 9, Kernel `7.3.11-1-pve`, Stand nach Release 1.0.5 (Modul 0.12.1206) | Modul wird aus dem Initramfs geladen und übernimmt die Änderungsverfolgung (`journal merged: 13 records applied, 0 dropped`), das Gerät bleibt im inkrementellen Modus, der Agent meldet sich wieder am NAS an; die erste Sicherung danach steht noch aus |
 | Modul bauen, laden, entladen | Gentoo, selbst gebauter Kernel `7.4.0-gentoo`, gcc 16.2, Modul 0.12.1206 | baut ohne Warnung und ohne Änderung am Quelltext, erkennt dieselben Kernel-Merkmale wie für `7.3.11-1-pve`; lädt und entlädt ohne Fehler im Kernel-Log |
 | Installation mit `install-gentoo.sh` | Gentoo, Kernel `7.4.0-gentoo`, systemd, `/` auf XFS, kein Initramfs | Modul geladen, Dienst des Agenten läuft, `abb-cli -s` meldet „No connection found“; erneute Installation über den vorhandenen Stand ohne Fehler |
-| Wächter und Haken für Kernel-Updates | Gentoo, Kernel `7.4.0-gentoo`, Haken von Hand aufgerufen | ein Modul mit falscher Kernel-Kennung wird nicht geladen; der Haken baut es neu, lässt ein geladenes Modul unberührt und bricht bei einem Fehler nicht ab |
+| Wächter und Haken für Kernel-Updates | Gentoo, Kernel `7.4.0-gentoo`, Haken von Hand und durch ein echtes `make install` aufgerufen | ein Modul mit falscher Kernel-Kennung wird nicht geladen; der Haken baut es neu, lässt ein geladenes Modul unberührt und bricht bei einem Fehler nicht ab |
 
 Noch nicht getestet:
 
 - Neustart unter Ubuntu (auf Proxmox belegt, siehe Tabelle)
 - Aus- und Einhängen eines gesicherten Volumes im laufenden Betrieb
 - gezielte Schreiblast während der Sicherung (belegt ist nur der normale Betrieb der Rechner)
-- Gentoo: Installation, Laden des Moduls und Start des Dienstes laufen auf Kernel `7.4.0-gentoo` ([Gentoo](#gentoo)); Anmeldung, Sicherung, Neustart und ein Kernel-Update mit echtem `make install` und neu gebautem Kernel sind dort nicht getestet (ein `make install` mit unverändertem Kernel ruft den Haken auf und lässt das Modul stehen)
+- Gentoo: Installation, Laden des Moduls und Start des Dienstes laufen auf Kernel `7.4.0-gentoo` ([Gentoo](#gentoo)); Anmeldung, Sicherung und Neustart sind dort nicht getestet, auch nicht der Neustart nach einem Kernel-Update (bei einem echten `make install` baut der Haken das Modul für den neuen Kernel)
 - Kernel-Update mit Neubau durch DKMS
 - XFS, ext2 und ext3
 - Secure Boot
@@ -170,7 +170,7 @@ Erstinstallation und Aktualisierung laufen auf Debian, Ubuntu und Proxmox gleich
 
 ## Gentoo
 
-**Stand: in Arbeit.** Auf einer Gentoo-VM mit selbst gebautem Kernel `7.4.0-gentoo` laufen Bau und Laden des Moduls, die Installation und der Start des Agentendienstes. Der Haken für Kernel-Updates ist dort von Hand aufgerufen getestet; ein echtes `make install` hat ihn bisher nur mit unverändertem Kernel aufgerufen (Modul lag schon bereit), noch nicht mit einem neu gebauten. Anmeldung am NAS, Sicherung und Neustart sind noch nicht getestet. Aufbau und Gründe stehen in [FORK.md](FORK.md#gentoo).
+**Stand: in Arbeit.** Auf einer Gentoo-VM mit selbst gebautem Kernel `7.4.0-gentoo` laufen Bau und Laden des Moduls, die Installation und der Start des Agentendienstes. Der Haken für Kernel-Updates ist dort von Hand aufgerufen getestet; mit einem echten `make install` baut er das Modul für einen neu gebauten Kernel neu und lässt es bei unverändertem Kernel stehen; der Neustart in den neuen Kernel ist noch nicht getestet. Anmeldung am NAS, Sicherung und Neustart sind noch nicht getestet. Aufbau und Gründe stehen in [FORK.md](FORK.md#gentoo).
 
 Der Schnellstart oben gilt für Gentoo nicht: Es gibt dort kein `dpkg`, also auch kein `install.run`. Stattdessen installiert `build-tools/install-gentoo.sh` direkt aus Synologys Original, ohne DKMS.
 

@@ -1,3 +1,7 @@
+# 2026-12-30
+
+- Gentoo: echtes `make install` mit neu gebautem Kernel `7.4.0-gentoo` (Bau `#4`): Der Haken hat das Modul dafür neu gebaut und mit Kennung abgelegt, das geladene Modul blieb unangetastet. `README.md` angepasst; offen ist der Neustart in den neuen Kernel.
+
 # 2026-12-29
 
 - Gentoo: echtes `make install` auf Kernel `7.4.0-gentoo` mit unverändertem Kernel (von Manuel ausgeführt): `kernel-install` ruft den Haken auf, er meldet „Modul … liegt schon bereit“ und baut nichts. `README.md` nennt die Meldung und grenzt den offenen Test auf einen neu gebauten Kernel ein.
