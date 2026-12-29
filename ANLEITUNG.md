@@ -1,6 +1,8 @@
 # Anleitung: von null bis zur geprüften Sicherung
 
-Diese Anleitung führt Schritt für Schritt vom leeren Rechner bis zur ersten geprüften Sicherung. Sie gilt für Release 1.0.5 (Agent 3.2.4-5568, Kernelmodul `synosnap` 0.12.1206) auf Proxmox VE, Proxmox Backup Server, Debian und Ubuntu.
+Diese Anleitung führt Schritt für Schritt vom leeren Rechner bis zur ersten geprüften Sicherung. Sie gilt für Release 1.1.0 (Agent 3.2.4-5568, Kernelmodul `synosnap` 0.12.1206) auf Proxmox VE, Proxmox Backup Server, Debian und Ubuntu.
+
+Für Gentoo gilt diese Anleitung nicht; dort gibt es kein `dpkg` und einen eigenen Weg, siehe [README, Gentoo](README.md#gentoo).
 
 Was mit diesem Stand getestet ist und was nicht, steht in der [README](README.md#getestet). Schritte, die hier beschrieben, aber von uns noch nicht getestet sind, sind als solche markiert.
 
@@ -85,7 +87,7 @@ Werkzeuge und Quellen holen:
 
 ```bash
 sudo apt install git unzip
-git clone --branch v1.0.5 https://github.com/mthax/abb-linux-agent.git
+git clone --branch v1.1.0 https://github.com/mthax/abb-linux-agent.git
 cd abb-linux-agent
 ```
 
