@@ -13,9 +13,9 @@ Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür ba
 
 | | |
 |---|---|
-| Wofür | Proxmox VE, Proxmox Backup Server sowie Debian und Ubuntu mit Kernel über 6.14 |
+| Wofür | Proxmox VE, Proxmox Backup Server sowie Debian und Ubuntu mit Kernel über 6.14; Gentoo ist in Arbeit ([Gentoo](#gentoo)) |
 | Gesichert | ext2, ext3, ext4 und XFS, auch auf LVM. **Nicht ZFS, nicht Btrfs**; auf Proxmox also das System des Hosts, nicht die Gäste ([Einzelheiten](#unterstützte-dateisysteme)) |
-| Stand | Release 1.0.5: Synology-Agent 3.2.4-5568 vom 21.12.2026 mit unveränderten Programmen, Kernelmodul `synosnap` 0.12.1206 |
+| Stand | Release 1.1.0: Synology-Agent 3.2.4-5568 vom 21.12.2026 mit unveränderten Programmen, Kernelmodul `synosnap` 0.12.1206 |
 | Getestet | Installation, Voll- und inkrementelle Sicherung auf Proxmox VE 9, Proxmox Backup Server 4 und Ubuntu 26.04, Neustart auf beiden Proxmox-Systemen; die Wiederherstellung nicht ([Einzelheiten](#getestet)) |
 
 ## Schnellstart
@@ -24,7 +24,7 @@ Auf dem Zielrechner (Debian, Ubuntu oder Proxmox, x86_64). Vorher einen Rückweg
 
 ```bash
 sudo apt install git unzip wget
-git clone --branch v1.0.5 https://github.com/mthax/abb-linux-agent.git
+git clone --branch v1.1.0 https://github.com/mthax/abb-linux-agent.git
 cd abb-linux-agent
 wget -O original.zip 'https://global.synologydownload.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568/Linux/x86_64/Synology%20Active%20Backup%20for%20Business%20Agent-3.2.4-5568-x64-deb.zip'
 unzip original.zip -d original
@@ -62,7 +62,7 @@ Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork änd
 
 ## Getestet
 
-Stand 29.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.0.1 bis 1.0.5 ändern am Modul nur die Antwort auf einen doppelten `IOCTL_TRANSITION_INC`, Fehlerzweige (Zählung nach einem Lesefehler, Freigabe einer Sperre, Aufräumen eines Speicherbereichs) und den Download des Debug-Pakets in `genconfig.sh`. Im Betrieb belegt sind davon Release 1.0.3 (Proxmox Backup Server 4) und der Stand von Release 1.0.5 (Proxmox VE 9), siehe Tabelle; die geänderten Fehlerzweige selbst sind nur am Quelltext geprüft, der Download des Debug-Pakets nur mit Attrappen.
+Stand 29.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.0.1 bis 1.0.5 ändern am Modul nur die Antwort auf einen doppelten `IOCTL_TRANSITION_INC`, Fehlerzweige (Zählung nach einem Lesefehler, Freigabe einer Sperre, Aufräumen eines Speicherbereichs) und den Download des Debug-Pakets in `genconfig.sh`. Im Betrieb belegt sind davon Release 1.0.3 (Proxmox Backup Server 4) und der Stand von Release 1.0.5 (Proxmox VE 9), siehe Tabelle; die geänderten Fehlerzweige selbst sind nur am Quelltext geprüft, der Download des Debug-Pakets nur mit Attrappen. Release 1.1.0 ändert das Modul nicht (weiter 0.12.1206); neu sind dort der reproduzierbare Build, mit dem die Tests auf Proxmox VE 9 liefen, und der Weg für [Gentoo](#gentoo).
 
 **Vor dem produktiven Einsatz selbst testen:** zuerst auf einem Rechner installieren, der sich zurücksetzen lässt (Snapshot oder Sicherung), dort sichern und eine Wiederherstellung prüfen.
 
@@ -88,7 +88,7 @@ Noch nicht getestet:
 - Neustart unter Ubuntu (auf Proxmox belegt, siehe Tabelle)
 - Aus- und Einhängen eines gesicherten Volumes im laufenden Betrieb
 - gezielte Schreiblast während der Sicherung (belegt ist nur der normale Betrieb der Rechner)
-- Gentoo: Installation, Laden des Moduls und Start des Dienstes laufen auf Kernel `7.4.0-gentoo` ([FORK.md](FORK.md#gentoo)); Anmeldung, Sicherung und Neustart sind dort nicht getestet
+- Gentoo: Installation, Laden des Moduls und Start des Dienstes laufen auf Kernel `7.4.0-gentoo` ([Gentoo](#gentoo)); Anmeldung, Sicherung, Neustart und ein Kernel-Update mit echtem `make install` sind dort nicht getestet
 - Kernel-Update mit Neubau durch DKMS
 - XFS, ext2 und ext3
 - Secure Boot
@@ -124,7 +124,8 @@ Der Kompiliertest baut das Modul per DKMS gegen diese Kernel, ohne den Synology-
 - **Eigene Modulversion:** `0.12.1206` statt `0.12.12`, damit dpkg und DKMS das Modul von Synologys Original unterscheiden.
 - **Geprüfte Eingabe:** Der Build bricht ab, wenn der Original-Installer nicht die erwartete Fassung ist.
 - **Korrekturen am Modul (Releases 1.0.1 bis 1.0.5):** keine Fehlermeldung mehr beim zweiten Wechsel in den inkrementellen Modus, drei Fehlerzweige berichtigt (Zählung nach einem Lesefehler, Freigabe einer Sperre, Aufräumen eines Speicherbereichs), und `genconfig.sh` lädt das Debug-Paket über `apt-get download` mit Echtheitsprüfung.
-- **Installer:** Der Agent wird auch bei gleicher Agentenversion neu installiert, wenn sich nur das Modul geändert hat; der Build ist reproduzierbar.
+- **Installer:** Der Agent wird auch bei gleicher Agentenversion neu installiert, wenn sich nur das Modul geändert hat; der Build ist reproduzierbar (ab Release 1.1.0).
+- **Gentoo (ab Release 1.1.0, in Arbeit):** eigenes Installationsskript ohne `dpkg` und DKMS, mit Haken für Kernel-Updates, siehe [Gentoo](#gentoo).
 
 Alle Änderungen mit Fundstellen, das Versionsschema und der Abgleich mit dem Upstream stehen in [FORK.md](FORK.md).
 
@@ -159,12 +160,124 @@ Erstinstallation und Aktualisierung laufen gleich, mit `sudo bash install.run`.
 - Nach einem Wechsel des Moduls ist die erste Sicherung laut Synology eine Vollsicherung.
 - Nicht während einer laufenden Sicherung aktualisieren.
 
+## Gentoo
+
+**Stand: in Arbeit.** Auf einer Gentoo-VM mit selbst gebautem Kernel `7.4.0-gentoo` laufen Bau und Laden des Moduls, die Installation und der Start des Agentendienstes. Der Haken für Kernel-Updates ist dort von Hand aufgerufen getestet, noch nicht mit einem echten `make install`. Anmeldung am NAS, Sicherung und Neustart sind noch nicht getestet. Aufbau und Gründe stehen in [FORK.md](FORK.md#gentoo).
+
+Der Schnellstart oben gilt für Gentoo nicht: Es gibt dort kein `dpkg`, also auch kein `install.run`. Stattdessen installiert `build-tools/install-gentoo.sh` direkt aus Synologys Original, ohne DKMS.
+
+### Voraussetzungen
+
+- x86_64, systemd (OpenRC wird nicht unterstützt), `gcc`, `make`, `git`, `wget`, `unzip`; `ar` und `xz` sind auf Gentoo ohnehin da.
+- `/` auf ext4 oder XFS ([Unterstützte Dateisysteme](#unterstützte-dateisysteme)).
+- Der gebaute Kernelquellbaum, erreichbar als `/lib/modules/<Kernel>/build` (bei `make modules_install` aus `/usr/src/linux` ist das so), mit `.config` und `System.map`.
+- Diese Kerneloptionen, fest eingebaut:
+
+| Option | Wozu |
+|---|---|
+| `CONFIG_MODULES`, `CONFIG_MODULE_UNLOAD` | das Modul laden und beim Aktualisieren entladen |
+| `CONFIG_FTRACE`, `CONFIG_FUNCTION_TRACER`, `CONFIG_DYNAMIC_FTRACE` | darüber hängt sich das Modul in die Mount-Aufrufe |
+| `CONFIG_KPROBES` | Adressen von Kernelfunktionen ermitteln |
+| `CONFIG_KALLSYMS`, `CONFIG_KALLSYMS_ALL` | Symbole des Kernels auflösen |
+
+Setzen und prüfen (oder über `make menuconfig`; die Tracer stehen unter „Kernel hacking“):
+
+```bash
+cd /usr/src/linux
+sudo scripts/config --enable MODULES --enable MODULE_UNLOAD --enable FTRACE --enable FUNCTION_TRACER --enable DYNAMIC_FTRACE --enable KPROBES --enable KALLSYMS --enable KALLSYMS_ALL
+sudo make olddefconfig
+grep -E "^CONFIG_(MODULES|MODULE_UNLOAD|FUNCTION_TRACER|DYNAMIC_FTRACE|KPROBES|KALLSYMS|KALLSYMS_ALL)=y" .config
+```
+
+`grep` muss sieben Zeilen zeigen. Danach den Kernel bauen, installieren und in ihn starten. Auf der Test-VM wurden die Optionen über `make menuconfig` gesetzt; der Weg über `scripts/config` ist nicht eigens getestet. Das Installationsskript prüft die Optionen selbst und bricht sonst ab.
+
+Nicht nötig: ein Initramfs, DKMS, Modulsignaturen. Mit Secure Boot oder Kernel-Lockdown ist das nicht getestet.
+
+### Installieren
+
+Vorher einen Rückweg schaffen (Snapshot der VM oder Sicherung). Dann im laufenden Zielkernel:
+
+```bash
+git clone --branch v1.1.0 https://github.com/mthax/abb-linux-agent.git
+cd abb-linux-agent
+wget -O original.zip 'https://global.synologydownload.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568/Linux/x86_64/Synology%20Active%20Backup%20for%20Business%20Agent-3.2.4-5568-x64-deb.zip'
+unzip original.zip -d original
+sudo bash build-tools/install-gentoo.sh original/install.run
+sudo abb-cli -c
+```
+
+`install-gentoo.sh` gibt es ab Release 1.1.0. Das Skript endet mit `[ OK ] Agent 3.2.4-5568 installiert, Dienst läuft`. Prüfen:
+
+```bash
+lsmod | grep synosnap
+cat /sys/module/synosnap/version
+sudo cat /proc/synosnap-info
+systemctl is-active synology-active-backup-business-linux-service
+sudo abb-cli -s
+```
+
+- `/sys/module/synosnap/version` zeigt `0.12.1206`.
+- `abb-cli -s` meldet vor der Anmeldung `No connection found`.
+- Im Kernel-Log (`sudo dmesg | grep -i -E "synosnap|netlink"`) stehen nur `loading out-of-tree module taints kernel` und `netlink init`.
+
+### Kernel neu bauen oder aktualisieren
+
+Das Modul muss zu genau dem Kernelbau passen, mit dem der Rechner läuft, auch wenn sich die Versionsnummer nicht ändert. Passt es nicht, lädt ein Wächter es nicht ([Einzelheiten](FORK.md#der-wächter)); es gibt dann keine Sicherung, aber auch keinen Schaden.
+
+**Automatisch:** Die Installation legt den Haken `/etc/kernel/install.d/95-synosnap.install` an. Ist `sys-kernel/installkernel` mit `USE=systemd` gebaut, ruft `make install` ihn über `kernel-install` auf, und er baut das Modul für den neuen Kernel. Der gewohnte Ablauf bleibt:
+
+```bash
+cd /usr/src/linux
+sudo make -j"$(nproc)"
+sudo make modules_install
+sudo make install
+sudo reboot
+```
+
+- Prüfen, ob `installkernel` so gebaut ist: `grep -c systemd /var/db/pkg/sys-kernel/installkernel-*/USE` zeigt `1`.
+- In der Ausgabe von `make install` steht `[ OK ] Modul für '<Kernel> <Bauzeile>' abgelegt`. Je nach Einstellung zeigt `kernel-install` die Ausgabe der Haken nur mit `KERNEL_INSTALL_VERBOSE=1`.
+- Vor dem Neustart prüfen: `cat /lib/modules/<Kernel>/extra/synosnap.built-for` zeigt die Version und die Bauzeile des neuen Kernels.
+- Nach dem Neustart prüfen: `lsmod | grep synosnap` und `sudo abb-cli -s`.
+- Reihenfolge einhalten: erst `make`, dann `make install`. Wer danach noch einmal baut, ruft auch `make install` noch einmal auf.
+- Scheitert der Bau des Moduls, steht in der Ausgabe `synosnap: Modul fuer <Kernel> NICHT gebaut`. Der Kernel wird trotzdem installiert und startet, nur ohne Sicherung.
+
+**Von Hand** (ohne `kernel-install`, oder wenn der Haken nicht gelaufen ist):
+
+```bash
+sudo /opt/synosnap/install-gentoo.sh --rebuild-module <Kernel>   # vor dem Neustart, für den neu gebauten Kernel
+sudo /opt/synosnap/install-gentoo.sh --rebuild-module            # nach dem Neustart, für den laufenden Kernel
+```
+
+Woran man ein fehlendes Modul nach dem Neustart erkennt: `lsmod` zeigt `synosnap` nicht, `systemctl --failed` nennt `systemd-modules-load.service`, und im Kernel-Log steht `synosnap: Modul ist nicht fuer diesen Kernel gebaut`.
+
+**Neue Kernelserie** (z. B. 7.4 auf 7.5): Vorher prüfen, ob das Modul dagegen baut und ob die nachgebauten Kernelstrukturen noch stimmen ([Grenzen und Risiken](#grenzen-und-risiken)). Bei `make oldconfig` die Optionen aus der Tabelle behalten.
+
+### Neuer Stand dieses Forks
+
+Checkout aktualisieren (`git pull`), bei einer neuen Synology-Basis das neue Original laden, dann das Skript wie bei der Erstinstallation aufrufen. Anmeldung und Protokolle des Agenten bleiben erhalten. Nicht während einer laufenden Sicherung; die erste Sicherung danach ist laut Synology eine Vollsicherung.
+
+### Entfernen
+
+```bash
+sudo /opt/synosnap/install-gentoo.sh --uninstall
+```
+
+Entfernt Agent, Modul, Haken, Wächter und die Snapshot-Daten (`.synosnap_data`) auf den eingehängten Dateisystemen. Nicht getestet.
+
+### Grenzen auf Gentoo
+
+- Ohne Initramfs fehlt der Schritt, der auf Debian beim Start die Änderungsverfolgung übernimmt. Zu rechnen ist mit einer Vollsicherung nach jedem Neustart; getestet ist es nicht.
+- Der Kompiliertest deckt Gentoo nicht ab. Jeder selbst konfigurierte Kernel ist ein eigener Fall.
+- Portage kennt die installierten Dateien nicht; sie verschwinden nur über `--uninstall`.
+
 ## Deinstallieren
 
 ```bash
 sudo dpkg -r synology-active-backup-business-linux-service
 sudo dpkg -r synosnap
 ```
+
+Auf Gentoo stattdessen `sudo /opt/synosnap/install-gentoo.sh --uninstall` ([Gentoo](#gentoo)).
 
 Bleibt nach einem gescheiterten Bau ein Rest in DKMS zurück:
 
@@ -177,7 +290,7 @@ sudo dkms remove synosnap/0.12.1206 --all
 ```
 build-tools/
   build.sh                  Build-Skript
-  install-gentoo.sh         Installation auf Gentoo ohne dpkg und DKMS (in Arbeit)
+  install-gentoo.sh         Installation auf Gentoo ohne dpkg und DKMS, mit Haken für Kernel-Updates (in Arbeit)
   patches/
     variables.sh            Dateinamen und Versionen für den Installer
     kernel_packages.sh      Paketliste des Installers, mit Zweig für Proxmox
