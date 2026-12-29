@@ -132,6 +132,42 @@ Grenzen und Betrieb:
 - **ZFS:** Der Agent sichert ZFS-Pools nicht. Synology nennt für Linux nur ext2, ext3, ext4 und XFS, und das Agentenprogramm 3.2.4 kennt selbst nur diese (siehe README, „Unterstützte Dateisysteme“). Für Daten auf ZFS und für die Volumes der Gäste einen anderen Weg vorsehen.
 - **Alte Proxmox-Versionen**, deren Header nur `pve-headers-<Kernel>` heißen (Proxmox VE 7), werden nicht unterstützt.
 
+## Gentoo
+
+Stand 29.12.2026: in Arbeit. Getestet auf einer VM mit selbst gebautem Kernel `7.4.0-gentoo` (gcc 16.2, systemd, kein Initramfs, `/` auf XFS): Bau und Laden des Moduls, Installation mit `build-tools/install-gentoo.sh`, Start des Agentendienstes, der Wächter und der Neubau des Moduls. **Nicht getestet:** Anmeldung am NAS, Sicherung, Neustart, ein echter Kernel-Neubau.
+
+Gentoo hat weder `dpkg` noch `apt`, deshalb gibt es dort kein `install.run`. `build-tools/install-gentoo.sh` nimmt Synologys Original-Installer, prüft die beiden Pakete per SHA-256 (Versionen und Summen aus `build.sh`), entpackt sie mit `ar` und `tar` und legt die Dateien an dieselben Orte wie `dpkg` auf Debian. Das Modul baut es mit `make` aus `/usr/src/synosnap-<Version>` gegen den Kernel, ohne DKMS.
+
+```bash
+sudo bash build-tools/install-gentoo.sh original/install.run     # Erstinstallation, neuer Stand des Forks
+sudo bash build-tools/install-gentoo.sh --rebuild-module          # Modul für den laufenden Kernel neu bauen
+sudo bash build-tools/install-gentoo.sh --rebuild-module 7.4.1-gentoo   # für einen gebauten, noch nicht gestarteten Kernel
+sudo bash build-tools/install-gentoo.sh --uninstall
+```
+
+Voraussetzungen:
+
+- systemd (der Agent bringt nur eine systemd-Unit mit), x86_64, `gcc`, `make`, `ar`, `xz`.
+- Kernel mit `CONFIG_MODULES`, `CONFIG_FUNCTION_TRACER`, `CONFIG_DYNAMIC_FTRACE`, `CONFIG_KPROBES` und `CONFIG_KALLSYMS`. Das Skript prüft das und bricht sonst ab.
+- Gebauter Kernelquellbaum unter `/lib/modules/<Kernel>/build` mit `.config` und `System.map`. Das Skript legt `/lib/modules/<Kernel>/System.map` als Link darauf an, weil `genconfig.sh` die Datei dort sucht.
+
+Der Wächter: Das Modul kompiliert Adressen aus der `System.map` fest ein. Baut man einen Kernel unter gleicher Versionsnummer neu, ändern sich diese Adressen, `vermagic` aber nicht; das alte Modul würde geladen und liefe mit falschen Adressen. Das Skript legt deshalb neben das Modul die Kennung des Kernels, für den es gebaut ist (`/lib/modules/<Kernel>/extra/synosnap.built-for`, Inhalt wie `uname -r` und `uname -v`), und trägt in `/etc/modprobe.d/synosnap.conf` einen Wächter ein (`/opt/synosnap/gentoo-modprobe-guard`). Passt die Kennung nicht zum laufenden Kernel, wird das Modul nicht geladen, im Kernel-Log steht eine Zeile dazu, und `systemd-modules-load.service` gilt als fehlgeschlagen. Es gibt dann keine Sicherung, bis das Modul neu gebaut ist.
+
+Abläufe bei Updates:
+
+- **Kernel neu gebaut, gleiche oder neue Version:** nach `make`, `make modules_install` und `make install`, aber vor dem Neustart `--rebuild-module <Kernel>` aufrufen. Das Modul wird gegen den neuen Quellbaum gebaut und abgelegt, das geladene bleibt bis zum Neustart. Danach neu starten und mit `lsmod` und `abb-cli -s` prüfen. Wichtig: zwischen `--rebuild-module` und dem Neustart den Kernel nicht noch einmal bauen, sonst passt die Kennung nicht mehr.
+- **Vergessen:** Nach dem Neustart lädt der Wächter das Modul nicht. `--rebuild-module` ohne Kernelangabe baut es für den laufenden Kernel, lädt es und startet den Dienst.
+- **Neue Kernelserie** (z. B. 7.4 auf 7.5): vorher prüfen, ob das Modul dagegen baut und ob die nachgebauten Kernelstrukturen noch stimmen (siehe README, „Grenzen und Risiken“). Baut es nicht, bricht `--rebuild-module` mit Fehler ab; der Kernel startet trotzdem, nur ohne Sicherung. Die ftrace-Optionen bei `make oldconfig` behalten.
+- **Neuer Stand dieses Forks** (neues Modul oder neue Synology-Basis): Checkout aktualisieren, bei neuer Basis das neue Original laden, dann das Skript wie bei der Erstinstallation aufrufen. Anmeldung und Protokolle des Agenten bleiben erhalten. Nicht während einer laufenden Sicherung.
+- **Nach jedem Wechsel des Moduls** ist die erste Sicherung laut Synology eine Vollsicherung.
+- **Paket-Updates über Portage** berühren die Dateien nicht; Portage kennt sie nicht. Der Agent bringt seine Bibliotheken selbst mit.
+
+Grenzen:
+
+- **Kein Initramfs:** Auf Debian lädt ein Skript im Initramfs das Modul und übernimmt die Änderungsverfolgung, bevor `/` eingehängt wird. Das fehlt hier. Ob die Sicherung nach einem Neustart inkrementell bleibt, ist nicht getestet; zu rechnen ist mit einer Vollsicherung nach jedem Neustart.
+- **Kein automatischer Neubau:** Anders als mit DKMS baut nichts das Modul von selbst neu.
+- **OpenRC** wird nicht unterstützt.
+
 ## Kompiliertest
 
 - `.gitlab-ci.yml` baut das Modul für jeden Kernel aus den Listen `KERNEL`: bei Änderungen an `build-tools/patches/synosnap/` oder der CI-Datei selbst, dazu jederzeit von Hand oder per Zeitplan.
