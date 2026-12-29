@@ -88,6 +88,7 @@ Noch nicht getestet:
 - Neustart unter Ubuntu (auf Proxmox belegt, siehe Tabelle)
 - Aus- und Einhängen eines gesicherten Volumes im laufenden Betrieb
 - gezielte Schreiblast während der Sicherung (belegt ist nur der normale Betrieb der Rechner)
+- Gentoo: Installation, Laden des Moduls und Start des Dienstes laufen auf Kernel `7.4.0-gentoo` ([FORK.md](FORK.md#gentoo)); Anmeldung, Sicherung und Neustart sind dort nicht getestet
 - Kernel-Update mit Neubau durch DKMS
 - XFS, ext2 und ext3
 - Secure Boot
@@ -176,6 +177,7 @@ sudo dkms remove synosnap/0.12.1206 --all
 ```
 build-tools/
   build.sh                  Build-Skript
+  install-gentoo.sh         Installation auf Gentoo ohne dpkg und DKMS (in Arbeit)
   patches/
     variables.sh            Dateinamen und Versionen für den Installer
     kernel_packages.sh      Paketliste des Installers, mit Zweig für Proxmox
