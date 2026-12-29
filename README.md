@@ -17,7 +17,7 @@ Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür ba
 | Gesichert | ext2, ext3, ext4 und XFS, auch auf LVM. **Nicht ZFS, nicht Btrfs**; auf Proxmox also das System des Hosts, nicht die Gäste ([Einzelheiten](#unterstützte-dateisysteme)) |
 | Stand | Release 1.1.0: Synology-Agent 3.2.4-5568 vom 21.12.2026 mit unveränderten Programmen, Kernelmodul `synosnap` 0.12.1206 |
 | Neu in 1.1.0 | Gentoo mit eigenem Installationsskript und Haken für Kernel-Updates (in Arbeit); reproduzierbarer Build. Das Kernelmodul ist gegenüber 1.0.5 unverändert |
-| Getestet | Installation, Voll- und inkrementelle Sicherung auf Proxmox VE 9, Proxmox Backup Server 4 und Ubuntu 26.04, Neustart auf beiden Proxmox-Systemen. Auf Gentoo bisher nur Installation, Laden des Moduls und Start des Dienstes, noch keine Sicherung. Die Wiederherstellung nirgends ([Einzelheiten](#getestet)) |
+| Getestet | Installation, Voll- und inkrementelle Sicherung auf Proxmox VE 9, Proxmox Backup Server 4 und Ubuntu 26.04, Neustart auf beiden Proxmox-Systemen. Auf Gentoo bisher nur Installation, Laden des Moduls, Start des Dienstes und ein Kernel-Neubau mit Neustart, noch keine Sicherung. Die Wiederherstellung nirgends ([Einzelheiten](#getestet)) |
 
 ## Schnellstart
 
@@ -86,13 +86,14 @@ Stand 29.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.
 | Modul bauen, laden, entladen | Gentoo, selbst gebauter Kernel `7.4.0-gentoo`, gcc 16.2, Modul 0.12.1206 | baut ohne Warnung und ohne Änderung am Quelltext, erkennt dieselben Kernel-Merkmale wie für `7.3.11-1-pve`; lädt und entlädt ohne Fehler im Kernel-Log |
 | Installation mit `install-gentoo.sh` | Gentoo, Kernel `7.4.0-gentoo`, systemd, `/` auf XFS, kein Initramfs | Modul geladen, Dienst des Agenten läuft, `abb-cli -s` meldet „No connection found“; erneute Installation über den vorhandenen Stand ohne Fehler |
 | Wächter und Haken für Kernel-Updates | Gentoo, Kernel `7.4.0-gentoo`, Haken von Hand und durch ein echtes `make install` aufgerufen | ein Modul mit falscher Kernel-Kennung wird nicht geladen; der Haken baut es neu, lässt ein geladenes Modul unberührt und bricht bei einem Fehler nicht ab |
+| Kernel-Neubau und Neustart | Gentoo, Kernel `7.4.0-gentoo` unter gleicher Version neu gebaut, Modul 0.12.1206, Agent nicht angemeldet | `make install` baut das Modul für den neuen Kernel; nach dem Neustart lädt `systemd-modules-load` es, der Dienst des Agenten läuft, keine fehlgeschlagene Unit |
 
 Noch nicht getestet:
 
 - Neustart unter Ubuntu (auf Proxmox belegt, siehe Tabelle)
 - Aus- und Einhängen eines gesicherten Volumes im laufenden Betrieb
 - gezielte Schreiblast während der Sicherung (belegt ist nur der normale Betrieb der Rechner)
-- Gentoo: Installation, Laden des Moduls und Start des Dienstes laufen auf Kernel `7.4.0-gentoo` ([Gentoo](#gentoo)); Anmeldung, Sicherung und Neustart sind dort nicht getestet, auch nicht der Neustart nach einem Kernel-Update (bei einem echten `make install` baut der Haken das Modul für den neuen Kernel)
+- Gentoo: Installation, Laden des Moduls und Start des Dienstes laufen auf Kernel `7.4.0-gentoo` ([Gentoo](#gentoo)); auch nach einem Kernel-Neubau mit `make install` und Neustart; Anmeldung, Sicherung und ein Neustart mit laufender Änderungsverfolgung sind dort nicht getestet
 - Kernel-Update mit Neubau durch DKMS
 - XFS, ext2 und ext3
 - Secure Boot
@@ -103,7 +104,7 @@ Nicht getestet und nicht geplant: die Wiederherstellung, weder einzelner Dateien
 Bekannte Auffälligkeiten:
 
 - Bis Release 1.0 lehnte das Modul den zweiten Wechsel in den inkrementellen Modus ab, den der Agent nach jeder Sicherung anfordert, wie Synologys Original. Im Kernel-Log stand dann `device specified is not in active snapshot mode: -22`, im Protokoll des Agenten `Failed to transition`. Das war nur eine Meldung; seit Release 1.0.1 meldet das Modul Erfolg, die Zeilen entfallen (mit Release 1.0.3 belegt).
-- Auf einem Host mit Containern (Proxmox VE) schreibt das Modul `failed to find the dentry in current mount namespace: -2` ins Kernel-Log, im Betrieb vereinzelt, beim Start der Container nach einem Neustart gehäuft (45 Zeilen in fünf Minuten bei zehn Containern). Die Zeile entsteht, wenn ein Dateisystem aus einem anderen Mount-Namensraum auf nur lesend umgehängt wird; der Aufruf geht danach unverändert an den Kernel. Auf die Sicherung des Hosts hatte das keine Auswirkung.
+- Auf einem Host mit Containern (Proxmox VE) schreibt das Modul `failed to find the dentry in current mount namespace: -2` ins Kernel-Log, im Betrieb vereinzelt, beim Start der Container nach einem Neustart gehäuft (45 Zeilen in fünf Minuten bei zehn Containern). Die Zeile entsteht, wenn ein Dateisystem aus einem anderen Mount-Namensraum auf nur lesend umgehängt wird; der Aufruf geht danach unverändert an den Kernel. Auf die Sicherung des Hosts hatte das keine Auswirkung. Auf Gentoo mit systemd 262 steht die Zeile auch ohne Container einige Male im Kernel-Log, beim Start der ersten Dienste nach dem Laden des Moduls.
 
 ## Kompiliertest
 
@@ -170,7 +171,7 @@ Erstinstallation und Aktualisierung laufen auf Debian, Ubuntu und Proxmox gleich
 
 ## Gentoo
 
-**Stand: in Arbeit.** Auf einer Gentoo-VM mit selbst gebautem Kernel `7.4.0-gentoo` laufen Bau und Laden des Moduls, die Installation und der Start des Agentendienstes. Der Haken für Kernel-Updates ist dort von Hand aufgerufen getestet; mit einem echten `make install` baut er das Modul für einen neu gebauten Kernel neu und lässt es bei unverändertem Kernel stehen; der Neustart in den neuen Kernel ist noch nicht getestet. Anmeldung am NAS, Sicherung und Neustart sind noch nicht getestet. Aufbau und Gründe stehen in [FORK.md](FORK.md#gentoo).
+**Stand: in Arbeit.** Auf einer Gentoo-VM mit selbst gebautem Kernel `7.4.0-gentoo` laufen Bau und Laden des Moduls, die Installation und der Start des Agentendienstes. Der Haken für Kernel-Updates ist dort von Hand aufgerufen getestet; mit einem echten `make install` baut er das Modul für einen neu gebauten Kernel neu und lässt es bei unverändertem Kernel stehen, und nach dem Neustart in den neuen Kernel wird es geladen. Anmeldung am NAS, Sicherung und ein Neustart mit laufender Änderungsverfolgung sind noch nicht getestet. Aufbau und Gründe stehen in [FORK.md](FORK.md#gentoo).
 
 Der Schnellstart oben gilt für Gentoo nicht: Es gibt dort kein `dpkg`, also auch kein `install.run`. Stattdessen installiert `build-tools/install-gentoo.sh` direkt aus Synologys Original, ohne DKMS.
 
