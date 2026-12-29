@@ -5,22 +5,23 @@
 
 [![Kompiliertest](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml/badge.svg?branch=main)](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml)
 
-**Synology Active Backup for Business Agent für Proxmox und neuere Linux-Kernel.**
+**Synology Active Backup for Business Agent für Proxmox, Gentoo und neuere Linux-Kernel.**
 
-Dieser Fork von [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent) ist entstanden, um den Agenten auf **Proxmox VE und Proxmox Backup Server** installieren zu können. Synologys Installer bricht dort ab, weil die Kernel-Header auf Proxmox anders heißen, und Synologys Kernelmodul unterstützt keine Kernel über 6.14.
+Dieser Fork von [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent) ist entstanden, um den Agenten auf **Proxmox VE und Proxmox Backup Server** installieren zu können. Synologys Installer bricht dort ab, weil die Kernel-Header auf Proxmox anders heißen, und Synologys Kernelmodul unterstützt keine Kernel über 6.14. Seit Release 1.1.0 gibt es zusätzlich einen Weg für **Gentoo**, wo Synologys Installer mangels `dpkg` gar nicht läuft; er ist noch in Arbeit.
 
-Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür baut er auf dem Rechner per DKMS das Kernelmodul `synosnap`. Das Repository enthält die geänderten Modulquellen und ein Build-Skript, das Synologys Original-Installer damit neu packt.
+Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür baut er auf dem Rechner per DKMS das Kernelmodul `synosnap`. Das Repository enthält die geänderten Modulquellen, ein Build-Skript, das Synologys Original-Installer damit neu packt, und für Gentoo ein Installationsskript, das ohne `dpkg` und DKMS auskommt.
 
 | | |
 |---|---|
 | Wofür | Proxmox VE, Proxmox Backup Server sowie Debian und Ubuntu mit Kernel über 6.14; Gentoo ist in Arbeit ([Gentoo](#gentoo)) |
 | Gesichert | ext2, ext3, ext4 und XFS, auch auf LVM. **Nicht ZFS, nicht Btrfs**; auf Proxmox also das System des Hosts, nicht die Gäste ([Einzelheiten](#unterstützte-dateisysteme)) |
 | Stand | Release 1.1.0: Synology-Agent 3.2.4-5568 vom 21.12.2026 mit unveränderten Programmen, Kernelmodul `synosnap` 0.12.1206 |
-| Getestet | Installation, Voll- und inkrementelle Sicherung auf Proxmox VE 9, Proxmox Backup Server 4 und Ubuntu 26.04, Neustart auf beiden Proxmox-Systemen; die Wiederherstellung nicht ([Einzelheiten](#getestet)) |
+| Neu in 1.1.0 | Gentoo mit eigenem Installationsskript und Haken für Kernel-Updates (in Arbeit); reproduzierbarer Build. Das Kernelmodul ist gegenüber 1.0.5 unverändert |
+| Getestet | Installation, Voll- und inkrementelle Sicherung auf Proxmox VE 9, Proxmox Backup Server 4 und Ubuntu 26.04, Neustart auf beiden Proxmox-Systemen. Auf Gentoo bisher nur Installation, Laden des Moduls und Start des Dienstes, noch keine Sicherung. Die Wiederherstellung nirgends ([Einzelheiten](#getestet)) |
 
 ## Schnellstart
 
-Auf dem Zielrechner (Debian, Ubuntu oder Proxmox, x86_64). Vorher einen Rückweg schaffen: Snapshot oder Sicherung.
+Auf dem Zielrechner (Debian, Ubuntu oder Proxmox, x86_64). Vorher einen Rückweg schaffen: Snapshot oder Sicherung. Für Gentoo gilt ein eigener Ablauf, siehe [Gentoo](#gentoo).
 
 ```bash
 sudo apt install git unzip wget
@@ -82,6 +83,9 @@ Stand 29.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.
 | Neustart | Proxmox Backup Server 4, Kernel `7.3.9-1-pve`, Release 1.0.3 | Modul wird aus dem Initramfs geladen und übernimmt die Änderungsverfolgung (`journal merged`), ohne Fehler im Kernel-Log; der Agent bleibt angemeldet, die nächste Sicherung läuft inkrementell weiter |
 | Installation | Proxmox VE 9, Kernel `7.3.11-1-pve`, Stand nach Release 1.0.5 (Modul 0.12.1206, reproduzierbarer Build) | Installer läuft ohne Fehler durch, installiert die Proxmox-Header, DKMS baut das Modul, es lädt und liegt im Initramfs, der Dienst des Agenten läuft; danach Anmeldung am NAS und erste Vollsicherung des Hostsystems (27 GB in rund anderthalb Minuten) und eine inkrementelle Folgesicherung ohne Fehler im Kernel-Log |
 | Neustart | Proxmox VE 9, Kernel `7.3.11-1-pve`, Stand nach Release 1.0.5 (Modul 0.12.1206) | Modul wird aus dem Initramfs geladen und übernimmt die Änderungsverfolgung (`journal merged: 13 records applied, 0 dropped`), das Gerät bleibt im inkrementellen Modus, der Agent meldet sich wieder am NAS an; die erste Sicherung danach steht noch aus |
+| Modul bauen, laden, entladen | Gentoo, selbst gebauter Kernel `7.4.0-gentoo`, gcc 16.2, Modul 0.12.1206 | baut ohne Warnung und ohne Änderung am Quelltext, erkennt dieselben Kernel-Merkmale wie für `7.3.11-1-pve`; lädt und entlädt ohne Fehler im Kernel-Log |
+| Installation mit `install-gentoo.sh` | Gentoo, Kernel `7.4.0-gentoo`, systemd, `/` auf XFS, kein Initramfs | Modul geladen, Dienst des Agenten läuft, `abb-cli -s` meldet „No connection found“; erneute Installation über den vorhandenen Stand ohne Fehler |
+| Wächter und Haken für Kernel-Updates | Gentoo, Kernel `7.4.0-gentoo`, Haken von Hand aufgerufen | ein Modul mit falscher Kernel-Kennung wird nicht geladen; der Haken baut es neu, lässt ein geladenes Modul unberührt und bricht bei einem Fehler nicht ab |
 
 Noch nicht getestet:
 
@@ -131,6 +135,8 @@ Alle Änderungen mit Fundstellen, das Versionsschema und der Abgleich mit dem Up
 
 ## Voraussetzungen auf dem Zielrechner
 
+Für Gentoo gelten andere Voraussetzungen, siehe [Gentoo](#gentoo).
+
 - x86_64, Debian, Ubuntu oder Proxmox mit `apt` und `dpkg`
 - Zugriff auf die Paketquellen: Der Installer installiert die Kernel-Header, `dkms` und `make` selbst.
 - `gcc`
@@ -138,6 +144,8 @@ Alle Änderungen mit Fundstellen, das Versionsschema und der Abgleich mit dem Up
 - Secure Boot: Das Modul ist nicht mit einem vertrauenswürdigen Schlüssel signiert. Entweder Secure Boot abschalten oder einen eigenen Schlüssel eintragen, siehe [FORK.md](FORK.md#proxmox).
 
 ## Bauen
+
+Gilt für Debian, Ubuntu und Proxmox; auf Gentoo wird kein `install.run` gebaut ([Gentoo](#gentoo)).
 
 Voraussetzungen für `build-tools/build.sh`: Linux mit `dpkg-deb`, `tar`, `gzip` und `sha256sum`. Der Build ist reproduzierbar: Derselbe Stand ergibt aus demselben Original bitgleich dasselbe `install.run`, das Skript gibt am Ende dessen SHA-256-Summe aus. Gebaut werden kann auf dem Zielrechner oder auf einem anderen Rechner; dann `install.run` hinüberkopieren.
 
@@ -153,7 +161,7 @@ Das gebaute `install.run` enthält proprietäre Programme von Synology. Es gehö
 
 ## Installieren und aktualisieren
 
-Erstinstallation und Aktualisierung laufen gleich, mit `sudo bash install.run`.
+Erstinstallation und Aktualisierung laufen auf Debian, Ubuntu und Proxmox gleich, mit `sudo bash install.run`. Auf Gentoo mit `install-gentoo.sh` ([Gentoo](#gentoo)).
 
 - Bei einer Aktualisierung ersetzt der Installer den Agenten, wenn dessen Build-Nummer größer ist als die installierte, und das Modul, wenn dessen Version größer ist.
 - Das Paket „Active Backup for Business“ auf dem NAS sollte mindestens so neu sein wie der Agent.
