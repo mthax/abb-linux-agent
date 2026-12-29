@@ -92,7 +92,7 @@ Noch nicht getestet:
 - Neustart unter Ubuntu (auf Proxmox belegt, siehe Tabelle)
 - Aus- und Einhängen eines gesicherten Volumes im laufenden Betrieb
 - gezielte Schreiblast während der Sicherung (belegt ist nur der normale Betrieb der Rechner)
-- Gentoo: Installation, Laden des Moduls und Start des Dienstes laufen auf Kernel `7.4.0-gentoo` ([Gentoo](#gentoo)); Anmeldung, Sicherung, Neustart und ein Kernel-Update mit echtem `make install` sind dort nicht getestet
+- Gentoo: Installation, Laden des Moduls und Start des Dienstes laufen auf Kernel `7.4.0-gentoo` ([Gentoo](#gentoo)); Anmeldung, Sicherung, Neustart und ein Kernel-Update mit echtem `make install` und neu gebautem Kernel sind dort nicht getestet (ein `make install` mit unverändertem Kernel ruft den Haken auf und lässt das Modul stehen)
 - Kernel-Update mit Neubau durch DKMS
 - XFS, ext2 und ext3
 - Secure Boot
@@ -170,7 +170,7 @@ Erstinstallation und Aktualisierung laufen auf Debian, Ubuntu und Proxmox gleich
 
 ## Gentoo
 
-**Stand: in Arbeit.** Auf einer Gentoo-VM mit selbst gebautem Kernel `7.4.0-gentoo` laufen Bau und Laden des Moduls, die Installation und der Start des Agentendienstes. Der Haken für Kernel-Updates ist dort von Hand aufgerufen getestet, noch nicht mit einem echten `make install`. Anmeldung am NAS, Sicherung und Neustart sind noch nicht getestet. Aufbau und Gründe stehen in [FORK.md](FORK.md#gentoo).
+**Stand: in Arbeit.** Auf einer Gentoo-VM mit selbst gebautem Kernel `7.4.0-gentoo` laufen Bau und Laden des Moduls, die Installation und der Start des Agentendienstes. Der Haken für Kernel-Updates ist dort von Hand aufgerufen getestet; ein echtes `make install` hat ihn bisher nur mit unverändertem Kernel aufgerufen (Modul lag schon bereit), noch nicht mit einem neu gebauten. Anmeldung am NAS, Sicherung und Neustart sind noch nicht getestet. Aufbau und Gründe stehen in [FORK.md](FORK.md#gentoo).
 
 Der Schnellstart oben gilt für Gentoo nicht: Es gibt dort kein `dpkg`, also auch kein `install.run`. Stattdessen installiert `build-tools/install-gentoo.sh` direkt aus Synologys Original, ohne DKMS.
 
@@ -243,7 +243,7 @@ sudo reboot
 ```
 
 - Prüfen, ob `installkernel` so gebaut ist: `grep -c systemd /var/db/pkg/sys-kernel/installkernel-*/USE` zeigt `1`.
-- In der Ausgabe von `make install` steht `[ OK ] Modul für '<Kernel> <Bauzeile>' abgelegt`. Je nach Einstellung zeigt `kernel-install` die Ausgabe der Haken nur mit `KERNEL_INSTALL_VERBOSE=1`.
+- In der Ausgabe von `make install` steht `[ OK ] Modul für '<Kernel> <Bauzeile>' abgelegt`, bei unverändertem Kernel stattdessen `… liegt schon bereit`. Je nach Einstellung zeigt `kernel-install` die Ausgabe der Haken nur mit `KERNEL_INSTALL_VERBOSE=1`.
 - Vor dem Neustart prüfen: `cat /lib/modules/<Kernel>/extra/synosnap.built-for` zeigt die Version und die Bauzeile des neuen Kernels.
 - Nach dem Neustart prüfen: `lsmod | grep synosnap` und `sudo abb-cli -s`.
 - Reihenfolge einhalten: erst `make`, dann `make install`. Wer danach noch einmal baut, ruft auch `make install` noch einmal auf.
