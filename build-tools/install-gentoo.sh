@@ -2,7 +2,9 @@
 # install-gentoo.sh - installiert Agent und Kernelmodul auf Gentoo, ohne dpkg, apt und DKMS
 #
 # Aufruf (als root, aus dem Checkout):
-#   bash build-tools/install-gentoo.sh /pfad/zum/original-install.run
+#   bash build-tools/install-gentoo.sh /pfad/zum/original-install.run    Erstinstallation und neuer Stand des Forks
+#   bash build-tools/install-gentoo.sh --rebuild-module [Kernel]          nur das Modul neu bauen, z. B. nach einem
+#                                                                         Kernel-Neubau; mit Kernel auch vor dem Neustart
 #   bash build-tools/install-gentoo.sh --uninstall
 #
 # Das Skript entpackt Synologys Original-Installer, prüft die beiden enthaltenen Pakete per SHA-256 und legt ihre Dateien
@@ -12,7 +14,7 @@
 # im Kernel CONFIG_MODULES, FUNCTION_TRACER, DYNAMIC_FTRACE, KPROBES und KALLSYMS.
 #
 # Nicht enthalten: Initramfs (Übernahme der Änderungsverfolgung beim Start) und automatischer Neubau nach einem
-# Kernel-Neubau. Nach jedem Neubau des Kernels dieses Skript erneut ausführen.
+# Kernel-Neubau. Nach jedem Neubau des Kernels --rebuild-module ausführen, sonst wird das Modul nicht geladen.
 
 set -euo pipefail
 umask 022
@@ -27,19 +29,74 @@ SNAP_DIR="/opt/synosnap"
 GUARD="$SNAP_DIR/gentoo-modprobe-guard"
 MODPROBE_CONF="/etc/modprobe.d/synosnap.conf"
 SHUTDOWN_HOOK="/usr/lib/systemd/system-shutdown/synosnap.shutdown"
-KERNEL="$(uname -r)"
-KDIR="/lib/modules/$KERNEL/build"
-MODULE_FILE="/lib/modules/$KERNEL/extra/synosnap.ko"
+RUNNING="$(uname -r)"
 # Kennung des Kernels, für den das Modul gebaut ist. Auf Gentoo wird ein Kernel oft unter gleicher Versionsnummer neu
 # gebaut; dann ändern sich die Adressen aus der System.map, die das Modul fest einkompiliert, und das alte Modul liefe
 # mit falschen Adressen. Der Wächter (siehe unten) lädt das Modul deshalb nur, wenn diese Kennung zum laufenden Kernel passt.
-STAMP_FILE="/lib/modules/$KERNEL/extra/synosnap.built-for"
+# Datei: /lib/modules/<Kernel>/extra/synosnap.built-for, Inhalt wie "uname -r" und "uname -v".
 
 info() { echo "[INFO] $*"; }
 ok()   { echo "[ OK ] $*"; }
 fail() { echo "[FAIL] $*" >&2; exit 1; }
 
-kernel_id() { echo "$(uname -r) $(uname -v)"; }
+# Versionen und Prüfsummen stehen nur in build.sh, damit sie hier nicht veralten.
+read_var() { sed -n "s/^$1=\"\(.*\)\"$/\1/p" "$BUILD_SH" | head -1; }
+
+# Baut das Modul aus /usr/src/synosnap-<Version> für den Kernel $1, legt es samt Kennung ab und lädt es, wenn $1 der
+# laufende Kernel ist.
+build_module() {
+	local kernel="$1" kdir="/lib/modules/$1/build" extra="/lib/modules/$1/extra" tree_version id log
+	local src="/usr/src/synosnap-${SYNOSNAP_VERSION}"
+
+	[ -f "$kdir/.config" ] && [ -f "$kdir/System.map" ] \
+		|| fail "Kernelquellen mit .config und System.map unter $kdir nicht gefunden"
+	for o in MODULES FUNCTION_TRACER DYNAMIC_FTRACE KPROBES KALLSYMS; do
+		grep -qx "CONFIG_$o=y" "$kdir/.config" || fail "Kernel $kernel ohne CONFIG_$o; das Modul braucht diese Option"
+	done
+	[ "$(cat "$kdir/include/config/kernel.release" 2>/dev/null)" = "$kernel" ] \
+		|| fail "Quellbaum $kdir ist nicht für Kernel $kernel gebaut"
+	tree_version="$(sed -n 's/^#define UTS_VERSION "\(.*\)"$/\1/p' "$kdir/include/generated/utsversion.h" 2>/dev/null || true)"
+	[ -n "$tree_version" ] || fail "Quellbaum $kdir ist nicht gebaut (utsversion.h fehlt)"
+	# Für den laufenden Kernel muss der Quellbaum genau dieser Kernel sein, sonst stammen die Adressen aus einer fremden
+	# System.map. Für einen anderen Kernel gilt die Kennung des Quellbaums; passt sie beim Start nicht, lädt der Wächter nicht.
+	if [ "$kernel" = "$RUNNING" ] && [ "$tree_version" != "$(uname -v)" ]; then
+		fail "Quellbaum ($tree_version) ist nicht der laufende Kernel ($(uname -v)); neu starten oder '--rebuild-module $kernel' angeben"
+	fi
+	id="$kernel $tree_version"
+
+	# genconfig.sh sucht die System.map zuerst unter /lib/modules/<Kernel>/System.map. Ein selbst gebauter Kernel legt sie
+	# dort nicht ab, ohne sie fiele das Skript auf /proc/kallsyms zurück.
+	if [ ! -e "/lib/modules/$kernel/System.map" ] && [ ! -e "/boot/System.map-$kernel" ]; then
+		ln -s build/System.map "/lib/modules/$kernel/System.map"
+	fi
+
+	info "Modul synosnap ${SYNOSNAP_VERSION} für $kernel bauen"
+	log="$(mktemp)"
+	# Reste eines Baus für einen anderen Kernel entfernen, vor allem kernel-config.h mit dessen Adressen
+	make -C "$src" KERNELVERSION="$kernel" clean > "$log" 2>&1 || true
+	make -C "$src" KERNELVERSION="$kernel" >> "$log" 2>&1 \
+		|| { tail -n 30 "$log" >&2; rm -f "$log"; fail "Modul baut nicht gegen $kernel"; }
+	rm -f "$log"
+	[ -f "$src/synosnap.ko" ] || fail "synosnap.ko fehlt nach dem Bau"
+	ok "Modul gebaut"
+
+	if [ "$kernel" = "$RUNNING" ] && [ -d /sys/module/synosnap ]; then
+		systemctl stop "$SERVICE" 2>/dev/null || true
+		# nach einem Modulwechsel ist die erste Sicherung eine Vollsicherung
+		rmmod synosnap || fail "geladenes Modul lässt sich nicht entladen (läuft eine Sicherung?)"
+	fi
+	install -D -m 0644 "$src/synosnap.ko" "$extra/synosnap.ko"
+	echo "$id" > "$extra/synosnap.built-for"
+	depmod -a "$kernel"
+
+	if [ "$kernel" = "$RUNNING" ]; then
+		modprobe synosnap || fail "Modul lässt sich nicht laden, siehe dmesg"
+		[ "$(cat /sys/module/synosnap/version)" = "$SYNOSNAP_VERSION" ] || fail "geladen ist nicht Modul ${SYNOSNAP_VERSION}"
+		ok "Modul ${SYNOSNAP_VERSION} geladen"
+	else
+		ok "Modul für $kernel abgelegt; es wird beim Start dieses Kernels geladen"
+	fi
+}
 
 uninstall() {
 	info "Agent und Modul entfernen"
@@ -63,8 +120,10 @@ uninstall() {
 		rm -f "$d/synosnap.ko" "$d/synosnap.built-for"
 		rmdir "$d" 2>/dev/null || true
 	done
-	[ -L "/lib/modules/$KERNEL/System.map" ] && rm -f "/lib/modules/$KERNEL/System.map"
-	depmod -a "$KERNEL"
+	for l in /lib/modules/*/System.map; do
+		[ -L "$l" ] && [ "$(readlink "$l")" = "build/System.map" ] && rm -f "$l"
+	done
+	depmod -a "$RUNNING"
 	systemctl daemon-reload
 	ok "entfernt"
 }
@@ -74,8 +133,6 @@ if [ "${1:-}" = "--uninstall" ]; then
 	uninstall
 	exit 0
 fi
-[ $# -eq 1 ] && [ -f "$1" ] || fail "Aufruf: $0 <original-install.run> | --uninstall"
-INPUT="$1"
 
 # --- Voraussetzungen ---
 [ "$(uname -m)" = "x86_64" ] || fail "nur x86_64"
@@ -84,18 +141,6 @@ for c in ar tar xz gzip sha256sum make gcc modprobe depmod findmnt; do
 	command -v "$c" >/dev/null || fail "Befehl fehlt: $c"
 done
 [ -f "$BUILD_SH" ] || fail "build-tools/build.sh nicht gefunden; das Skript muss im Checkout liegen"
-[ -f "$KDIR/.config" ] && [ -f "$KDIR/System.map" ] \
-	|| fail "Kernelquellen mit .config und System.map unter $KDIR nicht gefunden"
-for o in MODULES FUNCTION_TRACER DYNAMIC_FTRACE KPROBES KALLSYMS; do
-	grep -qx "CONFIG_$o=y" "$KDIR/.config" || fail "Kernel ohne CONFIG_$o; das Modul braucht diese Option"
-done
-# Der Quellbaum muss der laufende Kernel sein, sonst stammen die Adressen aus einer fremden System.map.
-TREE_VERSION="$(sed -n 's/^#define UTS_VERSION "\(.*\)"$/\1/p' "$KDIR/include/generated/utsversion.h" 2>/dev/null || true)"
-[ "$TREE_VERSION" = "$(uname -v)" ] \
-	|| fail "Quellbaum ($TREE_VERSION) ist nicht der laufende Kernel ($(uname -v)); nach einem Kernel-Neubau erst neu starten"
-
-# Versionen und Prüfsummen stehen nur in build.sh, damit sie hier nicht veralten.
-read_var() { sed -n "s/^$1=\"\(.*\)\"$/\1/p" "$BUILD_SH" | head -1; }
 AGENT_VERSION="$(read_var AGENT_VERSION)"
 SYNOSNAP_VERSION="$(read_var SYNOSNAP_VERSION)"
 ORIG_SYNOSNAP_VERSION="$(read_var ORIG_SYNOSNAP_VERSION)"
@@ -103,6 +148,21 @@ ORIG_AGENT_SHA256="$(read_var ORIG_AGENT_SHA256)"
 ORIG_SYNOSNAP_SHA256="$(read_var ORIG_SYNOSNAP_SHA256)"
 [ -n "$AGENT_VERSION" ] && [ -n "$SYNOSNAP_VERSION" ] && [ -n "$ORIG_SYNOSNAP_VERSION" ] \
 	&& [ -n "$ORIG_AGENT_SHA256" ] && [ -n "$ORIG_SYNOSNAP_SHA256" ] || fail "Versionen in build.sh nicht gefunden"
+
+if [ "${1:-}" = "--rebuild-module" ]; then
+	[ $# -le 2 ] || fail "Aufruf: $0 --rebuild-module [Kernel]"
+	[ -d "/usr/src/synosnap-${SYNOSNAP_VERSION}" ] && [ -x "$GUARD" ] \
+		|| fail "synosnap ${SYNOSNAP_VERSION} ist nicht installiert; zuerst mit dem Original-Installer installieren"
+	build_module "${2:-$RUNNING}"
+	# Der Agent prüft das Modul beim Start des Dienstes.
+	if [ "${2:-$RUNNING}" = "$RUNNING" ] && systemctl is-enabled --quiet "$SERVICE" 2>/dev/null; then
+		systemctl restart "$SERVICE"
+		ok "Dienst neu gestartet"
+	fi
+	exit 0
+fi
+[ $# -eq 1 ] && [ -f "$1" ] || fail "Aufruf: $0 <original-install.run> | --rebuild-module [Kernel] | --uninstall"
+INPUT="$1"
 
 WORKDIR="$(mktemp -d "${TEMP_DIR:-/tmp}/abb-gentoo.XXXXXX")"
 trap 'rm -rf "$WORKDIR"' EXIT
@@ -127,10 +187,13 @@ ok "Originale geprüft: Agent ${AGENT_VERSION}, synosnap ${ORIG_SYNOSNAP_VERSION
 SNAP_DATA="$WORKDIR/snap/data"
 AGENT_DATA="$WORKDIR/agent/data"
 
-# --- Modul bauen ---
-info "Modul synosnap ${SYNOSNAP_VERSION} für $KERNEL bauen"
+# --- Modulquellen ablegen ---
 SRC="/usr/src/synosnap-${SYNOSNAP_VERSION}"
-rm -rf "$SRC"
+# auch ältere Fassungen und für andere Kernel vorgebaute Module: sie gehören zum alten Stand
+rm -rf /usr/src/synosnap-*
+for d in /lib/modules/*/extra; do
+	[ "$d" = "/lib/modules/$RUNNING/extra" ] || rm -f "$d/synosnap.ko" "$d/synosnap.built-for"
+done
 mkdir -p /usr/src
 cp -a "$SNAP_DATA/usr/src/synosnap-${ORIG_SYNOSNAP_VERSION}" "$SRC"
 # dieselben Dateien wie in build.sh
@@ -143,32 +206,9 @@ find "$SRC" -type f -exec chmod 0644 {} +
 chmod 0755 "$SRC/genconfig.sh"
 chown -R root:root "$SRC"
 
-# genconfig.sh sucht die System.map zuerst unter /lib/modules/<Kernel>/System.map. Ein selbst gebauter Kernel legt sie
-# dort nicht ab, ohne sie fiele das Skript auf /proc/kallsyms zurück.
-if [ ! -e "/lib/modules/$KERNEL/System.map" ] && [ ! -e "/boot/System.map-$KERNEL" ]; then
-	ln -s build/System.map "/lib/modules/$KERNEL/System.map"
-fi
-
-make -C "$SRC" KERNELVERSION="$KERNEL" > "$WORKDIR/make.log" 2>&1 \
-	|| { tail -n 30 "$WORKDIR/make.log" >&2; fail "Modul baut nicht gegen $KERNEL"; }
-[ -f "$SRC/synosnap.ko" ] || fail "synosnap.ko fehlt nach dem Bau"
-ok "Modul gebaut"
-
-# --- Laufenden Stand anhalten ---
-systemctl stop "$SERVICE" 2>/dev/null || true
-if [ -d /sys/module/synosnap ]; then
-	if [ "$(cat /sys/module/synosnap/version)" != "$SYNOSNAP_VERSION" ] || [ "$(cat "$STAMP_FILE" 2>/dev/null)" != "$(kernel_id)" ]; then
-		# nach einem Modulwechsel ist die erste Sicherung eine Vollsicherung
-		rmmod synosnap || fail "altes Modul lässt sich nicht entladen (läuft eine Sicherung?)"
-	fi
-fi
-
 # --- Modul und Treiberdateien ---
 info "Dateien installieren"
-install -D -m 0644 "$SRC/synosnap.ko" "$MODULE_FILE"
-kernel_id > "$STAMP_FILE"
-depmod -a "$KERNEL"
-
+systemctl stop "$SERVICE" 2>/dev/null || true
 install -D -m 0755 "$SNAP_DATA/bin/sbdctl" /bin/sbdctl
 install -D -m 0755 "$SNAP_DATA/usr/lib/synosnap/libsynosnap.so" /usr/lib/synosnap/libsynosnap.so
 install -D -m 0755 "$SNAP_DATA/usr/lib/synosnap/libsynosnap.so.1" /usr/lib/synosnap/libsynosnap.so.1
@@ -185,7 +225,7 @@ cat > "$GUARD" <<'EOF'
 # von build-tools/install-gentoo.sh angelegt
 stamp="/lib/modules/$(uname -r)/extra/synosnap.built-for"
 if [ "$(cat "$stamp" 2>/dev/null)" != "$(uname -r) $(uname -v)" ]; then
-	echo "synosnap: Modul ist nicht fuer diesen Kernel gebaut, wird nicht geladen; install-gentoo.sh erneut ausfuehren" > /dev/kmsg
+	echo "synosnap: Modul ist nicht fuer diesen Kernel gebaut, wird nicht geladen; install-gentoo.sh --rebuild-module ausfuehren" > /dev/kmsg
 	exit 1
 fi
 exec /sbin/modprobe --ignore-install synosnap "$@"
@@ -194,14 +234,12 @@ chmod 0755 "$GUARD"
 mkdir -p "$(dirname "$MODPROBE_CONF")"
 echo "install synosnap $GUARD \$CMDLINE_OPTS" > "$MODPROBE_CONF"
 
-modprobe synosnap || fail "Modul lässt sich nicht laden, siehe dmesg"
-[ "$(cat /sys/module/synosnap/version)" = "$SYNOSNAP_VERSION" ] || fail "geladen ist nicht Modul ${SYNOSNAP_VERSION}"
+build_module "$RUNNING"
 # liest der Agent wie nach Synologys postinst
 echo "DRIVER_INSTALL_RESULT=0" > "$SNAP_DIR/result"
 if [ -f "$AGENT_DIR/data/snapshot-history-db.sqlite" ]; then
 	mv "$AGENT_DIR/data/snapshot-history-db.sqlite" "$SNAP_DIR/snapshot-history-db.sqlite"
 fi
-ok "Modul ${SYNOSNAP_VERSION} geladen"
 
 # --- Agent ---
 # Programme und Bibliotheken ersetzen; data/ mit Anmeldung und Protokollen bleibt, nur DRIVER_INFO kommt neu.
@@ -222,4 +260,4 @@ ok "Agent ${AGENT_VERSION} installiert, Dienst läuft"
 
 echo
 info "Anmelden am NAS: abb-cli -c    Status: abb-cli -s"
-info "Nach jedem Neubau des Kernels dieses Skript erneut ausführen, sonst wird das Modul nicht geladen."
+info "Nach jedem Neubau des Kernels: bash $0 --rebuild-module [Kernel]; sonst wird das Modul nicht geladen."
