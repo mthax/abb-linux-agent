@@ -122,3 +122,6 @@ fedora:
     - (cd /tmp/kernel && rpm2cpio "kernel-core-$KERNEL.rpm" | cpio -idm --quiet "*/$KERNEL/System.map" "*/$KERNEL/config")
     - cp "$(find /tmp/kernel -name System.map)" "/boot/System.map-$KERNEL"
     - cp "$(find /tmp/kernel -name config)" "/boot/config-$KERNEL"
+    # Diesen Link bringt sonst das Kernelpaket mit.
+    - mkdir -p "/lib/modules/$KERNEL"
+    - ln -s "/usr/src/kernels/$KERNEL" "/lib/modules/$KERNEL/build"
