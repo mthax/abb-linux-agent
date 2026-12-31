@@ -90,7 +90,7 @@ Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, ließe Synologys 
 - `.gitlab-ci.yml` (neu): Kompiliertest des Moduls gegen die eingesetzten Kernel
 - `.github/workflows/kompiliertest.yml` (neu): derselbe Kompiliertest für den GitHub-Spiegel
 - `.github/workflows/test-dkms.yml` (entfernt, 27.12.2026): Der Upstream-Workflow baute den Installer aus einer geheimen Download-Adresse, prüfte Kernel 6.14 bis 6.19 und reagierte nur auf Branches, die es hier nicht gibt. Ändert der Upstream die Datei, meldet der Merge einen Konflikt; die Datei bleibt entfernt.
-- `README.md`: seit 27.12.2026 eigene, deutsche Fassung für den Stand dieses Forks. Bei einem Upstream-Merge bleibt die eigene Fassung; Änderungen der Upstream-README nur lesen und bei Bedarf von Hand übernehmen.
+- `README.md`: seit 27.12.2026 eigene Fassung für den Stand dieses Forks, seit 31.12.2026 auf Englisch (Auftrag Manuel); alle übrigen Dateien bleiben deutsch. Bei einem Upstream-Merge bleibt die eigene Fassung; Änderungen der Upstream-README nur lesen und bei Bedarf von Hand übernehmen.
 - `verify_build.sh`: seit 28.12.2026 eigene Fassung (AB7), die Upstream-Fassung prüfte noch 3.1.0-4969 und `synosnap` 0.11.6. Das Skript packt ein gebautes `install.run` in ein temporäres Verzeichnis aus und prüft es gegen den Checkout: Dateiliste, Versionen, eingebundene Skripte in `install.sh`, Modulquellen, Rechte, `DRIVER_INFO`. Mit dem Synology-Original als zweitem Argument belegt es zusätzlich, dass Installer, Agentenpaket und Modulpaket nur an den vorgesehenen Stellen abweichen. Die Versionen liest es aus `build.sh`; die Liste der kopierten Modulquellen steht doppelt (dort und in `build.sh`) und ist bei Änderungen in beiden nachzuziehen. Bei einem Upstream-Merge bleibt die eigene Fassung.
 
 ### Kernelmodul gegen Synologys 0.12.12
@@ -131,7 +131,7 @@ Grenzen und Betrieb:
 - **Kernel-Updates:** Baut das Modul gegen einen neuen Kernel nicht, schlägt auch die Konfiguration des Kernelpakets fehl, und `apt` endet mit Fehler (aus den Paketskripten hergeleitet: Der Kernel ruft DKMS mit `run-parts --exit-on-error` auf). Vor einem Kernel-Update deshalb den Kompiliertest um diesen Kernel ergänzen und danach `dkms status` prüfen.
 - **Wechsel der Kernelserie** (z. B. 7.3 auf 7.4): Das Metapaket der alten Serie bringt die neuen Header nicht mit, DKMS überspringt den neuen Kernel dann ohne Fehler. Vor dem Neustart `proxmox-headers-<neue Serie>` installieren und `dkms autoinstall -k <neuer Kernel>` ausführen.
 - **Secure Boot:** Das Modul lädt nur mit eigener Signatur. Ist Secure Boot aktiv und `mokutil` vorhanden, erzeugt das Synology-Paket einen Schlüssel unter `/opt/synosnap/` und signiert damit. Den Schlüssel trägt man danach einmal von Hand ein (`mokutil --import /opt/synosnap/MOK.der`, Neustart, Bestätigung an der Konsole). Auf Proxmox nicht getestet.
-- **ZFS:** Der Agent sichert ZFS-Pools nicht. Synology nennt für Linux nur ext2, ext3, ext4 und XFS, und das Agentenprogramm 3.2.4 kennt selbst nur diese (siehe README, „Unterstützte Dateisysteme“). Für Daten auf ZFS und für die Volumes der Gäste einen anderen Weg vorsehen.
+- **ZFS:** Der Agent sichert ZFS-Pools nicht. Synology nennt für Linux nur ext2, ext3, ext4 und XFS, und das Agentenprogramm 3.2.4 kennt selbst nur diese (siehe README, „Supported file systems“). Für Daten auf ZFS und für die Volumes der Gäste einen anderen Weg vorsehen.
 - **Alte Proxmox-Versionen**, deren Header nur `pve-headers-<Kernel>` heißen (Proxmox VE 7), werden nicht unterstützt.
 
 ## Fedora
@@ -240,7 +240,7 @@ Was der Haken nicht abdeckt: einen von Hand nach `/boot` kopierten Kernel, ein `
 ### Grenzen
 
 - **Kein Initramfs:** Auf Debian lädt ein Skript im Initramfs das Modul, hängt `/` kurz nur lesend ein und übernimmt die Änderungsverfolgung (`/etc/synosnap/dla/reload_*`), bevor `/` eingehängt wird. Das fehlt hier. Ob die Sicherung nach einem Neustart inkrementell bleibt, ist nicht getestet; zu rechnen ist mit einer Vollsicherung nach jedem Neustart.
-- **Neue Kernelserie:** Der Kompiliertest deckt Gentoo nicht ab. Vor einem Sprung (z. B. 7.4 auf 7.5) prüfen, ob das Modul baut und ob die nachgebauten Kernelstrukturen noch stimmen (README, „Grenzen und Risiken“).
+- **Neue Kernelserie:** Der Kompiliertest deckt Gentoo nicht ab. Vor einem Sprung (z. B. 7.4 auf 7.5) prüfen, ob das Modul baut und ob die nachgebauten Kernelstrukturen noch stimmen (README, „Limitations and risks“).
 - **OpenRC** wird nicht unterstützt, der Agent bringt nur eine systemd-Unit mit.
 - **Der Agent ruft `dkms install` auf**, wenn das Modul beim Start des Dienstes nicht geladen ist. Das scheitert auf Gentoo ohne Folgen; geladen wird über `modules-load.d` und den Wächter.
 

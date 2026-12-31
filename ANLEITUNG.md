@@ -4,7 +4,7 @@ Diese Anleitung führt Schritt für Schritt vom leeren Rechner bis zur ersten ge
 
 Für Fedora und Gentoo gilt diese Anleitung nicht; dort gibt es kein `dpkg` und eigene Wege, siehe [README, Fedora](README.md#fedora) und [README, Gentoo](README.md#gentoo).
 
-Was mit diesem Stand getestet ist und was nicht, steht in der [README](README.md#getestet). Schritte, die hier beschrieben, aber von uns noch nicht getestet sind, sind als solche markiert.
+Was mit diesem Stand getestet ist und was nicht, steht in der [README](README.md#tested). Schritte, die hier beschrieben, aber von uns noch nicht getestet sind, sind als solche markiert.
 
 > Das Kernelmodul greift tief in die Verarbeitung von Schreibzugriffen ein. Ein Fehler kann den Rechner einfrieren oder Daten beschädigen. Zuerst auf einem Rechner ausprobieren, der sich zurücksetzen lässt.
 
@@ -56,7 +56,7 @@ Worauf es ankommt:
 | Prüfung | Erwartet | Sonst |
 |---|---|---|
 | `uname -m` | `x86_64` | Der Agent läuft nur auf x86_64 |
-| `uname -r` | ein Kernel aus der Tabelle im [Kompiliertest](README.md#kompiliertest) oder ein naher Verwandter | Für andere Kernel zuerst den Kompiliertest ergänzen |
+| `uname -r` | ein Kernel aus der Tabelle im [Kompiliertest](README.md#compile-test) oder ein naher Verwandter | Für andere Kernel zuerst den Kompiliertest ergänzen |
 | `lsblk -f` | die zu sichernden Volumes sind ext2, ext3, ext4 oder XFS, auch auf LVM | ZFS und Btrfs sichert der Agent nicht; sie werden stillschweigend ausgelassen |
 | `System.map` | die Datei ist da | Ohne sie baut das Modul nicht |
 | `df -h` | einige hundert MB frei auf `/` und rund 100 MB je Kernel auf `/boot` | Der Installer legt eine Kopie jedes Initramfs an |
@@ -102,7 +102,7 @@ OUTPUT_DIR="$PWD/out" bash build-tools/build.sh original/install.run
 Erwartet: Die letzte Zeile lautet `Done! Deploy with:  sudo bash install.run`, und der fertige Installer liegt unter `out/install.run`.
 
 - Das Skript bricht ab, wenn das Original nicht genau die erwartete Fassung ist. Dann die Version des Downloads prüfen.
-- Was das Skript am Original ändert, steht in der [README](README.md#bauen).
+- Was das Skript am Original ändert, steht in der [README](README.md#building).
 - `out/install.run` enthält proprietäre Programme von Synology. Nicht weitergeben und nicht in ein Repository legen.
 
 Wurde nicht auf dem Zielrechner gebaut, den Installer dorthin kopieren:
@@ -186,7 +186,7 @@ sudo dmesg -w
 | Kernel-Log | keine Fehler außer der unten genannten Zeile |
 | NAS | die Version erscheint in der Aufgabe als erfolgreich |
 
-Bis Release 1.0 stand am Ende im Kernel-Log `device specified is not in active snapshot mode: -22` und im Protokoll des Agenten `Failed to transition`. Das war nur eine Meldung; seit Release 1.0.1 entfallen die Zeilen. Auf einem Host mit Containern kann `failed to find the dentry in current mount namespace: -2` im Kernel-Log stehen, nach einem Neustart beim Start der Container auch gehäuft, ohne Auswirkung auf die Sicherung (siehe [README](README.md#getestet)).
+Bis Release 1.0 stand am Ende im Kernel-Log `device specified is not in active snapshot mode: -22` und im Protokoll des Agenten `Failed to transition`. Das war nur eine Meldung; seit Release 1.0.1 entfallen die Zeilen. Auf einem Host mit Containern kann `failed to find the dentry in current mount namespace: -2` im Kernel-Log stehen, nach einem Neustart beim Start der Container auch gehäuft, ohne Auswirkung auf die Sicherung (siehe [README](README.md#tested)).
 
 Unsere Messwerte zur Einordnung: 16 GB in rund drei Minuten, 251 GB in rund neun Minuten. Die Last auf dem Rechner stieg dabei spürbar.
 
@@ -209,7 +209,7 @@ Getestet unter Ubuntu 26.04, auf Proxmox Backup Server 4 und auf Proxmox VE 9.
 
 ## 10. Wiederherstellung testen
 
-**Mit diesem Fork nicht getestet und nicht geplant** (Begründung in der [README](README.md#getestet)); den Test macht jeder auf dem eigenen System. Eine Sicherung ist erst belegt, wenn sich daraus etwas zurückholen lässt. Synology bietet zwei Wege:
+**Mit diesem Fork nicht getestet und nicht geplant** (Begründung in der [README](README.md#tested)); den Test macht jeder auf dem eigenen System. Eine Sicherung ist erst belegt, wenn sich daraus etwas zurückholen lässt. Synology bietet zwei Wege:
 
 - Einzelne Dateien und Ordner: über das [Active Backup for Business Portal](https://kb.synology.com/en-global/DSM/help/ActiveBackup/activebackupforbusinessportal?version=7) auf dem NAS, zurück an den alten Ort oder als Download. Als erster Test genügt eine einzelne Datei, deren Inhalt man mit dem Original vergleicht.
 - Der ganze Rechner oder ein Volume: nur mit Synologys Wiederherstellungsmedium für Linux (ISO), siehe [Admin Guide, Wiederherstellung](https://kb.synology.com/en-eu/UG/Synology_ABB_admin_guide_Linux/5). Den Test auf einer leeren Test-VM machen, nicht auf dem Original.
@@ -230,12 +230,12 @@ Danach noch eine Sicherung laufen lassen.
 
 ## Im Betrieb
 
-- **Kernel-Update:** DKMS baut das Modul für den neuen Kernel selbst, wenn dessen Header installiert sind. Vor dem Neustart mit `dkms status` prüfen, ob für den neuen Kernel `installed` dasteht. Vor einem Sprung auf eine neue Kernelversion den [Kompiliertest](README.md#kompiliertest) um diesen Kernel ergänzen. Noch nicht getestet.
+- **Kernel-Update:** DKMS baut das Modul für den neuen Kernel selbst, wenn dessen Header installiert sind. Vor dem Neustart mit `dkms status` prüfen, ob für den neuen Kernel `installed` dasteht. Vor einem Sprung auf eine neue Kernelversion den [Kompiliertest](README.md#compile-test) um diesen Kernel ergänzen. Noch nicht getestet.
 - **Kernel-Update scheitert am Modul:** Baut das Modul gegen den neuen Kernel nicht, endet DKMS mit einem Fehler, das Kernelpaket bleibt unkonfiguriert und `apt` bricht ab. Der laufende Kernel ist davon nicht betroffen, der Rechner startet weiter mit ihm. Ausweg: das Modul entfernen und die Paketeinrichtung abschließen, siehe [unten](#wenn-etwas-nicht-klappt). Danach gibt es keine Sicherungen mehr, bis ein Stand dieses Forks den neuen Kernel unterstützt und neu installiert ist. Aus den Paketskripten von DKMS und Kernelpaket hergeleitet, nicht getestet.
 - **Proxmox, neue Kernelserie** (zum Beispiel 7.3 auf 7.4): Die Header der neuen Serie kommen nicht von selbst mit. Die nötigen Schritte stehen in [FORK.md](FORK.md#proxmox).
 - **Neuer Stand dieses Forks:** Installer neu bauen und wie in Schritt 5 installieren. Die Anmeldung am NAS bleibt, die erste Sicherung danach ist eine Vollsicherung. Nicht während einer laufenden Sicherung aktualisieren.
 - **Aktualisierung durch das NAS:** Nach unserer Erfahrung mit Active Backup for Business 3.2.3 aktualisiert das NAS Linux-Agenten nicht von selbst. Täte es das doch, käme Synologys Original ohne die Änderungen dieses Forks.
-- **Deinstallieren:** siehe [README](README.md#deinstallieren). Nicht getestet.
+- **Deinstallieren:** siehe [README](README.md#uninstalling). Nicht getestet.
 
 ## Wenn etwas nicht klappt
 

@@ -1,27 +1,29 @@
-> **Hinweis:** Dieses Projekt steht in keiner Verbindung zu Synology Inc. und wird von Synology weder unterstützt noch gebilligt.
-> Es gibt keinen Support. Benutzung auf eigene Gefahr.
+> **Note:** This project is not affiliated with Synology Inc. and is neither supported nor endorsed by Synology.
+> There is no support. Use at your own risk.
 
 # abb-linux-agent
 
 [![Kompiliertest](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml/badge.svg?branch=main)](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml)
 
-**Synology Active Backup for Business Agent für Proxmox, Fedora, Gentoo und neuere Linux-Kernel.**
+**Synology Active Backup for Business Agent for Proxmox, Fedora, Gentoo and newer Linux kernels.**
 
-Dieser Fork von [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent) ist entstanden, um den Agenten auf **Proxmox VE und Proxmox Backup Server** installieren zu können. Synologys Installer bricht dort ab, weil die Kernel-Header auf Proxmox anders heißen, und Synologys Kernelmodul unterstützt keine Kernel über 6.14. Seit Release 1.1.0 gibt es zusätzlich einen Weg für **Gentoo**, wo Synologys Installer mangels `dpkg` gar nicht läuft; er ist noch in Arbeit. Release 1.2.0 bringt **Fedora** dazu, mit neu gepackten RPM-Paketen.
+This fork of [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent) was created to make the agent installable on **Proxmox VE and Proxmox Backup Server**. Synology's installer aborts there because the kernel headers have different names on Proxmox, and Synology's kernel module does not support kernels above 6.14. Since release 1.1.0 there is also a path for **Gentoo**, where Synology's installer does not run at all for lack of `dpkg`; it is still work in progress. Release 1.2.0 adds **Fedora**, with repackaged RPM packages.
 
-Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür baut er auf dem Rechner per DKMS das Kernelmodul `synosnap`. Das Repository enthält die geänderten Modulquellen, je ein Build-Skript für Debian und Fedora, das Synologys Original-Installer damit neu packt, und für Gentoo ein Installationsskript, das ohne `dpkg` und DKMS auskommt.
+The agent backs up a Linux machine to a Synology NAS at block level. To do so, it builds the kernel module `synosnap` on the machine via DKMS. This repository contains the modified module sources, one build script each for Debian and Fedora that repackages Synology's original installer with them, and for Gentoo an installation script that works without `dpkg` and DKMS.
+
+The rest of the documentation (`FORK.md`, `ANLEITUNG.md`, `changelog.md`, `TODO.md`) is in German.
 
 | | |
 |---|---|
-| Wofür | Proxmox VE, Proxmox Backup Server sowie Debian und Ubuntu mit Kernel über 6.14; Fedora 45 ([Fedora](#fedora)); Gentoo ist in Arbeit ([Gentoo](#gentoo)) |
-| Gesichert | ext2, ext3, ext4 und XFS, auch auf LVM. **Nicht ZFS, nicht Btrfs**; auf Proxmox also das System des Hosts, nicht die Gäste ([Einzelheiten](#unterstützte-dateisysteme)) |
-| Stand | Release 1.2.0: Synology-Agent 3.2.4-5568 vom 21.12.2026 mit unveränderten Programmen, Kernelmodul `synosnap` 0.12.1206 |
-| Neu in 1.2.0 | Fedora mit eigenem Build-Skript für Synologys RPM-Installer, von DKMS signiertem Modul und Hinweis bei Secure Boot; Kompiliertest gegen einen Fedora-Kernel. Das Kernelmodul ist gegenüber 1.0.5 unverändert |
-| Getestet | Installation, Voll- und inkrementelle Sicherung auf Proxmox VE 9, Proxmox Backup Server 4 und Ubuntu 26.04, Neustart auf beiden Proxmox-Systemen. Auf Gentoo bisher nur Installation, Laden des Moduls, Start des Dienstes und ein Kernel-Neubau mit Neustart, noch keine Sicherung. Auf Fedora 45 mit Secure Boot Installation, Aktualisierung, Entfernen, Eintrag des Schlüssels und Start mit dem Modul aus dem Initramfs, aber noch keine Anmeldung und keine Sicherung. Die Wiederherstellung nirgends ([Einzelheiten](#getestet)) |
+| Intended for | Proxmox VE, Proxmox Backup Server, and Debian and Ubuntu with a kernel above 6.14; Fedora 45 ([Fedora](#fedora)); Gentoo is work in progress ([Gentoo](#gentoo)) |
+| Backed up | ext2, ext3, ext4 and XFS, also on LVM. **Not ZFS, not Btrfs**; on Proxmox this means the host system, not the guests ([details](#supported-file-systems)) |
+| Status | Release 1.2.0: Synology agent 3.2.4-5568 of 2026-12-21 with unmodified programs, kernel module `synosnap` 0.12.1206 |
+| New in 1.2.0 | Fedora with its own build script for Synology's RPM installer, a module signed by DKMS and a notice when Secure Boot is on; compile test against a Fedora kernel. The kernel module is unchanged from 1.0.5 |
+| Tested | Installation, full and incremental backup on Proxmox VE 9, Proxmox Backup Server 4 and Ubuntu 26.04, reboot on both Proxmox systems. On Gentoo so far only installation, loading the module, starting the service and one kernel rebuild with reboot, no backup yet. On Fedora 45 with Secure Boot: installation, update, removal, key enrollment and boot with the module from the initramfs, but no login and no backup yet. Restore has not been tested anywhere ([details](#tested)) |
 
-## Schnellstart
+## Quick start
 
-Auf dem Zielrechner (Debian, Ubuntu oder Proxmox, x86_64). Vorher einen Rückweg schaffen: Snapshot oder Sicherung. Für Fedora und Gentoo gelten eigene Abläufe, siehe [Fedora](#fedora) und [Gentoo](#gentoo).
+On the target machine (Debian, Ubuntu or Proxmox, x86_64). Create a way back first: a snapshot or a backup. Fedora and Gentoo have their own procedures, see [Fedora](#fedora) and [Gentoo](#gentoo).
 
 ```bash
 sudo apt install git unzip wget
@@ -34,87 +36,87 @@ sudo bash install.run
 sudo abb-cli -c
 ```
 
-Prüfen:
+Check:
 
 ```bash
 sudo dkms status
 sudo abb-cli -s
 ```
 
-- `wget` lädt Synologys Original-Installer 3.2.4-5568 (Linux, x64, deb) aus dem [Synology-Archiv](https://archive.synology.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568). `build.sh` packt ihn mit dem Modul dieses Forks neu und bricht ab, wenn es nicht genau diese Fassung ist.
-- `abb-cli -c` fragt nach Adresse, Benutzer und Kennwort des NAS und entfällt bei einer Aktualisierung. `abb-cli -h` zeigt alle Befehle.
-- `dkms status` soll `synosnap/0.12.1206, <Kernel>, x86_64: installed` zeigen.
-- Jeden Schritt mit Prüfungen und erwarteten Ausgaben, bis zur geprüften Sicherung, beschreibt die [ANLEITUNG.md](ANLEITUNG.md).
+- `wget` downloads Synology's original installer 3.2.4-5568 (Linux, x64, deb) from the [Synology archive](https://archive.synology.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568). `build.sh` repackages it with this fork's module and aborts if it is not exactly this version.
+- `abb-cli -c` asks for the address, user and password of the NAS and is not needed for an update. `abb-cli -h` lists all commands.
+- `dkms status` should show `synosnap/0.12.1206, <Kernel>, x86_64: installed`.
+- Every step with checks and expected output, up to a verified backup, is described in [ANLEITUNG.md](ANLEITUNG.md).
 
-## Unterstützte Dateisysteme
+## Supported file systems
 
-Welche Dateisysteme gesichert werden, bestimmt Synologys Agent. Dieser Fork ändert daran nichts. Laut [Synology](https://kb.synology.com/en-us/DSM/help/ActiveBackup/activebackup_business_requireandlimit?version=7) gilt für Linux:
+Which file systems are backed up is determined by Synology's agent. This fork changes nothing about that. According to [Synology](https://kb.synology.com/en-us/DSM/help/ActiveBackup/activebackup_business_requireandlimit?version=7), the following applies to Linux:
 
 | | |
 |---|---|
-| Dateisysteme | ext2, ext3, ext4, XFS |
-| Geräte | `/dev/sdX`, `/dev/hdX`, `/dev/vdX`, `/dev/nvmeX`, `/dev/mdX` |
-| Nicht gesichert | Laufwerke mit 4Kn-Sektoren, externe Geräte |
-| Ziel auf dem NAS | Volume mit Btrfs |
+| File systems | ext2, ext3, ext4, XFS |
+| Devices | `/dev/sdX`, `/dev/hdX`, `/dev/vdX`, `/dev/nvmeX`, `/dev/mdX` |
+| Not backed up | Drives with 4Kn sectors, external devices |
+| Destination on the NAS | Volume with Btrfs |
 
-- Das Agentenprogramm 3.2.4 kennt selbst keine weiteren Dateisysteme; es erkennt daneben nur LVM, Swap und VFAT.
-- Volumes auf LVM werden gesichert, obwohl Synologys Geräteliste sie nicht nennt (im eigenen Betrieb mit ext4 auf LVM belegt).
-- Auf Proxmox wird deshalb nur das System auf ext4 oder XFS erfasst. Für ZFS-Pools und die Volumes der Gäste auf LVM-Thin einen anderen Weg vorsehen.
+- The agent program 3.2.4 itself knows no other file systems; apart from these it only recognizes LVM, swap and VFAT.
+- Volumes on LVM are backed up even though Synology's device list does not mention them (confirmed in our own operation with ext4 on LVM).
+- On Proxmox, therefore, only the system on ext4 or XFS is covered. Plan a different method for ZFS pools and for guest volumes on LVM-thin.
 
-## Getestet
+## Tested
 
-Stand 31.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.0.1 bis 1.0.5 ändern am Modul nur die Antwort auf einen doppelten `IOCTL_TRANSITION_INC`, Fehlerzweige (Zählung nach einem Lesefehler, Freigabe einer Sperre, Aufräumen eines Speicherbereichs) und den Download des Debug-Pakets in `genconfig.sh`. Im Betrieb belegt sind davon Release 1.0.3 (Proxmox Backup Server 4) und der Stand von Release 1.0.5 (Proxmox VE 9), siehe Tabelle; die geänderten Fehlerzweige selbst sind nur am Quelltext geprüft, der Download des Debug-Pakets nur mit Attrappen. Release 1.1.0 ändert das Modul nicht (weiter 0.12.1206); neu sind dort der reproduzierbare Build, mit dem die Tests auf Proxmox VE 9 liefen, und der Weg für [Gentoo](#gentoo). Auch Release 1.2.0 ändert das Modul nicht; neu ist der Weg für [Fedora](#fedora).
+As of 2026-12-31, with release 1.0 unless stated otherwise. In the module, releases 1.0.1 to 1.0.5 only change the response to a duplicate `IOCTL_TRANSITION_INC`, error paths (accounting after a read error, releasing a lock, cleaning up a memory area) and the download of the debug package in `genconfig.sh`. Of these, release 1.0.3 (Proxmox Backup Server 4) and the state of release 1.0.5 (Proxmox VE 9) are confirmed in operation, see the table; the changed error paths themselves have only been checked in the source code, the download of the debug package only with mocks. Release 1.1.0 does not change the module (still 0.12.1206); new there are the reproducible build, which was used for the tests on Proxmox VE 9, and the path for [Gentoo](#gentoo). Release 1.2.0 does not change the module either; new is the path for [Fedora](#fedora).
 
-**Vor dem produktiven Einsatz selbst testen:** zuerst auf einem Rechner installieren, der sich zurücksetzen lässt (Snapshot oder Sicherung), dort sichern und eine Wiederherstellung prüfen.
+**Test it yourself before using it in production:** first install it on a machine that can be rolled back (snapshot or backup), run a backup there and verify a restore.
 
-| Was | Wo | Ergebnis |
+| What | Where | Result |
 |---|---|---|
-| Kompiliertest per DKMS | die vier Kernel des [Kompiliertests](#kompiliertest) | Modul baut, `vermagic` passt zum Zielkernel |
-| Installer bauen (`build.sh`) | Debian 13 | Der gebaute Installer weicht nur an den vorgesehenen Stellen von Synologys Original ab; Programme, Rechte und Besitzer des Agentenpakets sind gleich |
-| Neuinstallation | Proxmox Backup Server 4, Kernel `7.3.9-1-pve` | Installer holt `proxmox-headers-<Kernel>`, das Metapaket der Kernelserie und `dkms`; keine Debian-Header |
-| DKMS-Bau und Laden des Moduls | Proxmox Backup Server 4, Kernel `7.3.9-1-pve` | ohne Fehler im Kernel-Log |
-| Aktualisierung von Agent 3.2.0-5055 mit `synosnap` 0.12.12 des Upstreams | Ubuntu 26.04, Kernel `7.0.0-56-generic` | altes Modul entladen und entfernt, neues gebaut und geladen, Agent bleibt an der NAS angemeldet |
-| Aktualisierung bei zwei installierten Kerneln | Ubuntu 26.04, laufend `7.0.0-48-generic`, dazu `7.0.0-56-generic` | Modul für beide Kernel gebaut, Initramfs beider Kernel erneuert |
-| Anmeldung an der NAS (`abb-cli -c`) | NAS mit Active Backup for Business 3.2.3 | angenommen, obwohl der Agent neuer ist |
-| Vollsicherung des Systemvolumes | Proxmox Backup Server 4, ext4 auf LVM, rund 16 GB | abgeschlossen in rund drei Minuten, ohne Fehler im Kernel-Log; Swap und eine Platte mit ZFS wurden wie erwartet ausgelassen |
-| Vollsicherung nach der Aktualisierung | Ubuntu 26.04, Kernel `7.0.0-56-generic` und `7.0.0-48-generic`, jeweils `/boot` (ext4) und `/` (ext4 auf LVM) | abgeschlossen, ohne Fehler im Kernel-Log; nach dem Modulwechsel wie erwartet als Vollsicherung (251 GB in rund neun Minuten auf dem zweiten Rechner) |
-| Inkrementelle Folgesicherung | Ubuntu 26.04, Kernel `7.0.0-56-generic` | baut auf der Änderungsverfolgung des Moduls auf und ist nach gut einer Minute abgeschlossen |
-| Inkrementelle Folgesicherung | Proxmox Backup Server 4, Kernel `7.3.9-1-pve`, Release 1.0.3 | baut auf der Änderungsverfolgung des Moduls auf und ist nach 25 Sekunden abgeschlossen, ohne Fehler im Kernel-Log und im Protokoll des Agenten |
-| Neustart | Proxmox Backup Server 4, Kernel `7.3.9-1-pve`, Release 1.0.3 | Modul wird aus dem Initramfs geladen und übernimmt die Änderungsverfolgung (`journal merged`), ohne Fehler im Kernel-Log; der Agent bleibt angemeldet, die nächste Sicherung läuft inkrementell weiter |
-| Installation | Proxmox VE 9, Kernel `7.3.11-1-pve`, Stand nach Release 1.0.5 (Modul 0.12.1206, reproduzierbarer Build) | Installer läuft ohne Fehler durch, installiert die Proxmox-Header, DKMS baut das Modul, es lädt und liegt im Initramfs, der Dienst des Agenten läuft; danach Anmeldung am NAS und erste Vollsicherung des Hostsystems (27 GB in rund anderthalb Minuten) und eine inkrementelle Folgesicherung ohne Fehler im Kernel-Log |
-| Neustart | Proxmox VE 9, Kernel `7.3.11-1-pve`, Stand nach Release 1.0.5 (Modul 0.12.1206) | Modul wird aus dem Initramfs geladen und übernimmt die Änderungsverfolgung (`journal merged: 13 records applied, 0 dropped`), das Gerät bleibt im inkrementellen Modus, der Agent meldet sich wieder am NAS an; die erste Sicherung danach steht noch aus |
-| Modul bauen, laden, entladen | Gentoo, selbst gebauter Kernel `7.4.0-gentoo`, gcc 16.2, Modul 0.12.1206 | baut ohne Warnung und ohne Änderung am Quelltext, erkennt dieselben Kernel-Merkmale wie für `7.3.11-1-pve`; lädt und entlädt ohne Fehler im Kernel-Log |
-| Installation mit `install-gentoo.sh` | Gentoo, Kernel `7.4.0-gentoo`, systemd, `/` auf XFS, kein Initramfs | Modul geladen, Dienst des Agenten läuft, `abb-cli -s` meldet „No connection found“; erneute Installation über den vorhandenen Stand ohne Fehler |
-| Wächter und Haken für Kernel-Updates | Gentoo, Kernel `7.4.0-gentoo`, Haken von Hand und durch ein echtes `make install` aufgerufen | ein Modul mit falscher Kernel-Kennung wird nicht geladen; der Haken baut es neu, lässt ein geladenes Modul unberührt und bricht bei einem Fehler nicht ab |
-| Kernel-Neubau und Neustart | Gentoo, Kernel `7.4.0-gentoo` unter gleicher Version neu gebaut, Modul 0.12.1206, Agent nicht angemeldet | `make install` baut das Modul für den neuen Kernel; nach dem Neustart lädt `systemd-modules-load` es, der Dienst des Agenten läuft, keine fehlgeschlagene Unit |
-| Installer bauen (`build-rpm.sh`) | Fedora 45 | zwei Läufe unter verschiedenen Bedingungen bitgleich; die Pakete weichen nur bei den Modulquellen, der Version und `DRIVER_INFO` von Synologys Originalen ab; ein fremdes oder verändertes Original wird abgelehnt |
-| Installation mit Secure Boot, Schlüssel nicht eingetragen | Fedora 45 Server, Kernel `7.3.11-300.fc45.x86_64`, SELinux „enforcing“, `/` auf XFS über LVM | Installer läuft ohne Fehler durch, DKMS baut und signiert das Modul, es liegt im Initramfs, der Dienst des Agenten läuft; der Kernel lehnt das Modul wie erwartet ab, und der Installer nennt die Schritte dafür. SELinux hat Agent und Modul nichts verweigert |
-| Erneute Installation, erzwungene Neuinstallation, Aktualisierung auf eine höhere Modulversion | dieselbe Fedora-VM, Modul nicht geladen | gleicher Stand bleibt unangetastet; bei höherer Version wird das Modul ersetzt und die Version beim Agenten nachgetragen, dessen Daten bleiben erhalten |
-| Schlüssel eintragen, Neustart mit dem Modul | dieselbe Fedora-VM, Modul 0.12.1206, `/` auf XFS über LVM, Agent nicht angemeldet | `mokutil --test-key` meldet `is already enrolled`; das Modul lädt beim Start aus dem Initramfs, und Synologys Initramfs-Skript läuft mit `/` auf XFS über LVM ohne Fehler durch (im Kernel-Log `root block device`, `lvm vgchange`, `mounting … as xfs`). Das System ist `running`, keine Unit ist fehlgeschlagen (`systemd-modules-load` aktiv), der Dienst des Agenten läuft, `/` ist normal `rw` eingehängt, SELinux hat nichts verweigert, und der Agent hat das Initramfs nicht noch einmal neu gebaut. `abb-cli -s` meldet „No connection found“ |
-| Entfernen mit `dnf remove` | dieselbe Fedora-VM, Modul nicht geladen | Pakete, DKMS-Modul, SELinux-Modul, Dienst und der Teil im Initramfs sind weg, es bleiben nur leere Ordner und der Schlüssel von DKMS |
+| Compile test via DKMS | the four kernels of the [compile test](#compile-test) | Module builds, `vermagic` matches the target kernel |
+| Building the installer (`build.sh`) | Debian 13 | The built installer differs from Synology's original only in the intended places; programs, permissions and owners of the agent package are identical |
+| Fresh installation | Proxmox Backup Server 4, kernel `7.3.9-1-pve` | Installer fetches `proxmox-headers-<Kernel>`, the metapackage of the kernel series and `dkms`; no Debian headers |
+| DKMS build and loading the module | Proxmox Backup Server 4, kernel `7.3.9-1-pve` | no errors in the kernel log |
+| Update from agent 3.2.0-5055 with the upstream's `synosnap` 0.12.12 | Ubuntu 26.04, kernel `7.0.0-56-generic` | old module unloaded and removed, new one built and loaded, agent stays logged in to the NAS |
+| Update with two kernels installed | Ubuntu 26.04, running `7.0.0-48-generic`, plus `7.0.0-56-generic` | Module built for both kernels, initramfs of both kernels regenerated |
+| Login to the NAS (`abb-cli -c`) | NAS with Active Backup for Business 3.2.3 | accepted, although the agent is newer |
+| Full backup of the system volume | Proxmox Backup Server 4, ext4 on LVM, around 16 GB | completed in around three minutes, no errors in the kernel log; swap and a disk with ZFS were skipped as expected |
+| Full backup after the update | Ubuntu 26.04, kernels `7.0.0-56-generic` and `7.0.0-48-generic`, each with `/boot` (ext4) and `/` (ext4 on LVM) | completed, no errors in the kernel log; as expected, a full backup after the module change (251 GB in around nine minutes on the second machine) |
+| Subsequent incremental backup | Ubuntu 26.04, kernel `7.0.0-56-generic` | builds on the module's change tracking and completes in just over a minute |
+| Subsequent incremental backup | Proxmox Backup Server 4, kernel `7.3.9-1-pve`, release 1.0.3 | builds on the module's change tracking and completes in 25 seconds, no errors in the kernel log or in the agent's log |
+| Reboot | Proxmox Backup Server 4, kernel `7.3.9-1-pve`, release 1.0.3 | Module is loaded from the initramfs and takes over the change tracking (`journal merged`), no errors in the kernel log; the agent stays logged in, the next backup continues incrementally |
+| Installation | Proxmox VE 9, kernel `7.3.11-1-pve`, state after release 1.0.5 (module 0.12.1206, reproducible build) | Installer completes without errors, installs the Proxmox headers, DKMS builds the module, it loads and is in the initramfs, the agent's service is running; then login to the NAS and first full backup of the host system (27 GB in around one and a half minutes) and a subsequent incremental backup, no errors in the kernel log |
+| Reboot | Proxmox VE 9, kernel `7.3.11-1-pve`, state after release 1.0.5 (module 0.12.1206) | Module is loaded from the initramfs and takes over the change tracking (`journal merged: 13 records applied, 0 dropped`), the device stays in incremental mode, the agent logs in to the NAS again; the first backup after that is still pending |
+| Building, loading and unloading the module | Gentoo, self-built kernel `7.4.0-gentoo`, gcc 16.2, module 0.12.1206 | builds without warnings and without source changes, detects the same kernel features as for `7.3.11-1-pve`; loads and unloads without errors in the kernel log |
+| Installation with `install-gentoo.sh` | Gentoo, kernel `7.4.0-gentoo`, systemd, `/` on XFS, no initramfs | Module loaded, the agent's service is running, `abb-cli -s` reports "No connection found"; reinstallation over the existing state without errors |
+| Guard and hook for kernel updates | Gentoo, kernel `7.4.0-gentoo`, hook invoked by hand and by a real `make install` | a module with the wrong kernel identifier is not loaded; the hook rebuilds it, leaves a loaded module untouched and does not abort on an error |
+| Kernel rebuild and reboot | Gentoo, kernel `7.4.0-gentoo` rebuilt under the same version, module 0.12.1206, agent not logged in | `make install` builds the module for the new kernel; after the reboot `systemd-modules-load` loads it, the agent's service is running, no failed unit |
+| Building the installer (`build-rpm.sh`) | Fedora 45 | two runs under different conditions are bit-identical; the packages differ from Synology's originals only in the module sources, the version and `DRIVER_INFO`; a foreign or modified original is rejected |
+| Installation with Secure Boot, key not enrolled | Fedora 45 Server, kernel `7.3.11-300.fc45.x86_64`, SELinux "enforcing", `/` on XFS on top of LVM | Installer completes without errors, DKMS builds and signs the module, it is in the initramfs, the agent's service is running; the kernel rejects the module as expected, and the installer lists the steps to resolve this. SELinux denied nothing to the agent or the module |
+| Repeated installation, forced reinstallation, update to a higher module version | same Fedora VM, module not loaded | an identical state is left untouched; with a higher version the module is replaced and the version is updated in the agent's records; the agent's data is preserved |
+| Enrolling the key, reboot with the module | same Fedora VM, module 0.12.1206, `/` on XFS on top of LVM, agent not logged in | `mokutil --test-key` reports `is already enrolled`; the module loads from the initramfs at boot, and Synology's initramfs script completes without errors with `/` on XFS on top of LVM (in the kernel log `root block device`, `lvm vgchange`, `mounting … as xfs`). The system is `running`, no unit has failed (`systemd-modules-load` active), the agent's service is running, `/` is mounted `rw` as normal, SELinux denied nothing, and the agent did not rebuild the initramfs again. `abb-cli -s` reports "No connection found" |
+| Removal with `dnf remove` | same Fedora VM, module not loaded | Packages, DKMS module, SELinux module, service and the part in the initramfs are gone; only empty directories and the DKMS key remain |
 
-Noch nicht getestet:
+Not yet tested:
 
-- Neustart unter Ubuntu (auf Proxmox belegt, siehe Tabelle)
-- Aus- und Einhängen eines gesicherten Volumes im laufenden Betrieb
-- gezielte Schreiblast während der Sicherung (belegt ist nur der normale Betrieb der Rechner)
-- Gentoo: Installation, Laden des Moduls und Start des Dienstes laufen auf Kernel `7.4.0-gentoo` ([Gentoo](#gentoo)); auch nach einem Kernel-Neubau mit `make install` und Neustart; Anmeldung, Sicherung und ein Neustart mit laufender Änderungsverfolgung sind dort nicht getestet
-- Fedora: Anmeldung am NAS, Voll- und Folgesicherung, Übernahme der Änderungsverfolgung über einen Neustart (es gab noch keine Sicherung), Kernel-Update mit Neubau durch DKMS; RHEL, Rocky und Alma
-- Kernel-Update mit Neubau durch DKMS
-- XFS, ext2 und ext3
-- Secure Boot mit eingetragenem Schlüssel auf Debian, Ubuntu und Proxmox (auf Fedora belegt: Signatur, Ablehnung ohne Schlüssel, Eintrag und Laden beim Start)
-- Deinstallation auf Debian, Ubuntu, Proxmox und Gentoo
+- Reboot on Ubuntu (confirmed on Proxmox, see table)
+- Unmounting and mounting a backed-up volume during operation
+- Targeted write load during the backup (only normal operation of the machines is confirmed)
+- Gentoo: installation, loading the module and starting the service work on kernel `7.4.0-gentoo` ([Gentoo](#gentoo)), also after a kernel rebuild with `make install` and a reboot; login, backup and a reboot with change tracking active are not tested there
+- Fedora: login to the NAS, full and subsequent backup, carrying the change tracking over a reboot (there has been no backup yet), kernel update with a rebuild by DKMS; RHEL, Rocky and Alma
+- Kernel update with a rebuild by DKMS
+- XFS, ext2 and ext3
+- Secure Boot with an enrolled key on Debian, Ubuntu and Proxmox (confirmed on Fedora: signature, rejection without the key, enrollment and loading at boot)
+- Uninstallation on Debian, Ubuntu, Proxmox and Gentoo
 
-Nicht getestet und nicht geplant: die Wiederherstellung, weder einzelner Dateien noch des ganzen Rechners. Zu viel hängt dabei von Hardware, Startverfahren und Aufbau der Datenträger ab; ein Test hier würde nur einen kleinen Teil der Fälle abdecken. Wer sich auf die Sicherung verlassen will, prüft die Wiederherstellung auf dem eigenen System.
+Not tested and not planned: restore, neither of individual files nor of the whole machine. Too much of it depends on hardware, boot method and disk layout; a test here would cover only a small part of the cases. Anyone who wants to rely on the backup should verify the restore on their own system.
 
-Bekannte Auffälligkeiten:
+Known peculiarities:
 
-- Bis Release 1.0 lehnte das Modul den zweiten Wechsel in den inkrementellen Modus ab, den der Agent nach jeder Sicherung anfordert, wie Synologys Original. Im Kernel-Log stand dann `device specified is not in active snapshot mode: -22`, im Protokoll des Agenten `Failed to transition`. Das war nur eine Meldung; seit Release 1.0.1 meldet das Modul Erfolg, die Zeilen entfallen (mit Release 1.0.3 belegt).
-- Auf einem Host mit Containern (Proxmox VE) schreibt das Modul `failed to find the dentry in current mount namespace: -2` ins Kernel-Log, im Betrieb vereinzelt, beim Start der Container nach einem Neustart gehäuft (45 Zeilen in fünf Minuten bei zehn Containern). Die Zeile entsteht, wenn ein Dateisystem aus einem anderen Mount-Namensraum auf nur lesend umgehängt wird; der Aufruf geht danach unverändert an den Kernel. Auf die Sicherung des Hosts hatte das keine Auswirkung. Auf Gentoo mit systemd 262 steht die Zeile auch ohne Container einige Male im Kernel-Log, beim Start der ersten Dienste nach dem Laden des Moduls. Auf Fedora 45 ohne Container steht sie beim Start 16-mal im Kernel-Log (Sekunde 1 bis 6), ohne Folgen.
+- Up to release 1.0, the module rejected the second transition to incremental mode, which the agent requests after every backup, just like Synology's original. The kernel log then showed `device specified is not in active snapshot mode: -22`, the agent's log `Failed to transition`. This was only a message; since release 1.0.1 the module reports success and the lines no longer appear (confirmed with release 1.0.3).
+- On a host with containers (Proxmox VE), the module writes `failed to find the dentry in current mount namespace: -2` to the kernel log, occasionally during operation, and in larger numbers when the containers start after a reboot (45 lines in five minutes with ten containers). The line appears when a file system from another mount namespace is remounted read-only; the call is then passed on to the kernel unchanged. This had no effect on the backup of the host. On Gentoo with systemd 262 the line also appears a few times in the kernel log without containers, when the first services start after the module is loaded. On Fedora 45 without containers it appears 16 times in the kernel log at boot (seconds 1 to 6), without consequences.
 
-## Kompiliertest
+## Compile test
 
-Der Kompiliertest baut das Modul per DKMS gegen diese Kernel, ohne den Synology-Installer und ohne etwas zu installieren oder zu laden:
+The compile test builds the module via DKMS against these kernels, without the Synology installer and without installing or loading anything:
 
 | Kernel | Distribution |
 |---|---|
@@ -124,68 +126,68 @@ Der Kompiliertest baut das Modul per DKMS gegen diese Kernel, ohne den Synology-
 | `7.0.0-56-generic` | Ubuntu 26.04 |
 | `7.3.11-300.fc45.x86_64` | Fedora 45 |
 
-- Ein bestandener Test heißt nur, dass das Modul baut. Sicherung und Wiederherstellung prüft kein automatischer Test.
-- Es gibt ihn zweimal mit denselben Kerneln, Images und Bauschritten: `.gitlab-ci.yml` für das GitLab-Projekt, in dem entwickelt wird, und `.github/workflows/kompiliertest.yml` für den öffentlichen Spiegel bei GitHub. Das Abzeichen oben und die [Läufe in GitHub Actions](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml) zeigen das Ergebnis.
-- Kernel ergänzt man in beiden Dateien. Auslöser und Einzelheiten in [FORK.md](FORK.md#kompiliertest).
-- Die Kernel-Tabelle des Upstreams (6.12 bis 7.0) gilt für dessen Modul auf der älteren Synology-Basis und ist nicht übertragbar.
+- A passed test only means that the module builds. No automated test checks backup and restore.
+- It exists twice with the same kernels, images and build steps: `.gitlab-ci.yml` for the GitLab project where development takes place, and `.github/workflows/kompiliertest.yml` for the public mirror on GitHub. The badge above and the [runs in GitHub Actions](https://github.com/mthax/abb-linux-agent/actions/workflows/kompiliertest.yml) show the result.
+- Kernels are added in both files. Triggers and details are in [FORK.md](FORK.md#kompiliertest).
+- The upstream's kernel table (6.12 to 7.0) applies to its module on the older Synology base and is not transferable.
 
-## Was der Fork ändert
+## What the fork changes
 
-- **Proxmox:** Auf Kerneln mit der Endung `-pve` verlangt der Installer `proxmox-headers-<Kernel>` und das Metapaket der Kernelserie statt `linux-headers-<Kernel>`. Besonderheiten im Betrieb, etwa Kernel-Updates und der Wechsel der Kernelserie, stehen in [FORK.md](FORK.md#proxmox).
-- **Neuere Kernel:** `freeze_super()` mit drittem Argument (ab 6.17), kein eigenes Flag mehr auf Bit 28 von `bio->bi_opf` (der Kernel belegt es selbst; in 6.17 und 6.18 führte das zu beschädigten Dateien), Ersatz für `strncpy()` (fehlt ab 7.3).
-- **Eigene Modulversion:** `0.12.1206` statt `0.12.12`, damit dpkg und DKMS das Modul von Synologys Original unterscheiden.
-- **Geprüfte Eingabe:** Der Build bricht ab, wenn der Original-Installer nicht die erwartete Fassung ist.
-- **Korrekturen am Modul (Releases 1.0.1 bis 1.0.5):** keine Fehlermeldung mehr beim zweiten Wechsel in den inkrementellen Modus, drei Fehlerzweige berichtigt (Zählung nach einem Lesefehler, Freigabe einer Sperre, Aufräumen eines Speicherbereichs), und `genconfig.sh` lädt das Debug-Paket über `apt-get download` mit Echtheitsprüfung.
-- **Installer:** Der Agent wird auch bei gleicher Agentenversion neu installiert, wenn sich nur das Modul geändert hat; der Build ist reproduzierbar (ab Release 1.1.0).
-- **Fedora (ab Release 1.2.0):** eigenes Build-Skript für Synologys RPM-Installer; das Modul signiert DKMS, bei Secure Boot sagt der Installer, was zu tun ist, siehe [Fedora](#fedora).
-- **Gentoo (ab Release 1.1.0, in Arbeit):** eigenes Installationsskript ohne `dpkg` und DKMS, mit Haken für Kernel-Updates, siehe [Gentoo](#gentoo).
+- **Proxmox:** On kernels with the suffix `-pve`, the installer requires `proxmox-headers-<Kernel>` and the metapackage of the kernel series instead of `linux-headers-<Kernel>`. Operational specifics, such as kernel updates and switching the kernel series, are described in [FORK.md](FORK.md#proxmox).
+- **Newer kernels:** `freeze_super()` with a third argument (from 6.17), no private flag on bit 28 of `bio->bi_opf` any more (the kernel uses it itself; in 6.17 and 6.18 this led to corrupted files), replacement for `strncpy()` (missing from 7.3).
+- **Own module version:** `0.12.1206` instead of `0.12.12`, so that dpkg and DKMS can tell the module from Synology's original.
+- **Verified input:** The build aborts if the original installer is not the expected version.
+- **Module fixes (releases 1.0.1 to 1.0.5):** no more error message on the second transition to incremental mode, three error paths corrected (accounting after a read error, releasing a lock, cleaning up a memory area), and `genconfig.sh` downloads the debug package via `apt-get download` with authenticity verification.
+- **Installer:** The agent is reinstalled even if the agent version is the same when only the module has changed; the build is reproducible (from release 1.1.0).
+- **Fedora (from release 1.2.0):** own build script for Synology's RPM installer; DKMS signs the module, and with Secure Boot the installer says what needs to be done, see [Fedora](#fedora).
+- **Gentoo (from release 1.1.0, work in progress):** own installation script without `dpkg` and DKMS, with a hook for kernel updates, see [Gentoo](#gentoo).
 
-Alle Änderungen mit Fundstellen, das Versionsschema und der Abgleich mit dem Upstream stehen in [FORK.md](FORK.md).
+All changes with their locations, the versioning scheme and the synchronization with the upstream are described in [FORK.md](FORK.md).
 
-## Voraussetzungen auf dem Zielrechner
+## Requirements on the target machine
 
-Für Fedora und Gentoo gelten andere Voraussetzungen, siehe [Fedora](#fedora) und [Gentoo](#gentoo).
+Fedora and Gentoo have different requirements, see [Fedora](#fedora) and [Gentoo](#gentoo).
 
-- x86_64, Debian, Ubuntu oder Proxmox mit `apt` und `dpkg`
-- Zugriff auf die Paketquellen: Der Installer installiert die Kernel-Header, `dkms` und `make` selbst.
+- x86_64, Debian, Ubuntu or Proxmox with `apt` and `dpkg`
+- Access to the package repositories: the installer installs the kernel headers, `dkms` and `make` itself.
 - `gcc`
-- `/boot/System.map-<Kernel>` für den Kernel, für den gebaut wird
-- Secure Boot: Das Modul ist nicht mit einem vertrauenswürdigen Schlüssel signiert. Entweder Secure Boot abschalten oder einen eigenen Schlüssel eintragen, siehe [FORK.md](FORK.md#proxmox).
+- `/boot/System.map-<Kernel>` for the kernel the module is built for
+- Secure Boot: The module is not signed with a trusted key. Either disable Secure Boot or enroll your own key, see [FORK.md](FORK.md#proxmox).
 
-## Bauen
+## Building
 
-Gilt für Debian, Ubuntu und Proxmox. Auf Fedora baut `build-rpm.sh` das `install.run` ([Fedora](#fedora)), auf Gentoo wird keines gebaut ([Gentoo](#gentoo)).
+Applies to Debian, Ubuntu and Proxmox. On Fedora, `build-rpm.sh` builds the `install.run` ([Fedora](#fedora)); on Gentoo none is built ([Gentoo](#gentoo)).
 
-Voraussetzungen für `build-tools/build.sh`: Linux mit `dpkg-deb`, `tar`, `gzip` und `sha256sum`. Der Build ist reproduzierbar: Derselbe Stand ergibt aus demselben Original bitgleich dasselbe `install.run`, das Skript gibt am Ende dessen SHA-256-Summe aus. Gebaut werden kann auf dem Zielrechner oder auf einem anderen Rechner; dann `install.run` hinüberkopieren.
+Requirements for `build-tools/build.sh`: Linux with `dpkg-deb`, `tar`, `gzip` and `sha256sum`. The build is reproducible: the same state produces a bit-identical `install.run` from the same original, and the script prints its SHA-256 checksum at the end. You can build on the target machine or on another machine; in that case copy `install.run` over.
 
-Das Skript:
+The script:
 
-1. entpackt den Original-Installer und prüft die SHA-256-Summen der beiden enthaltenen Pakete,
-2. ersetzt im Paket `synosnap` die Quellen durch die aus `build-tools/patches/synosnap/`, setzt die Modulversion und lässt den automatischen DKMS-Bau ab Debian 12 eingeschaltet,
-3. trägt im Agentenpaket die Modulversion in die Datei `DRIVER_INFO` ein; sonst bleibt das Paket unverändert,
-4. ersetzt im Installationsskript die feste Paketliste durch `kernel_packages.sh` und bindet `agent_driver_info.sh` ein, damit der Agent auch bei gleicher Agentenversion neu installiert wird, wenn sich nur das Kernelmodul geändert hat,
-5. schreibt das neue `install.run` in das aktuelle Verzeichnis (oder nach `OUTPUT_DIR`).
+1. unpacks the original installer and verifies the SHA-256 checksums of the two packages it contains,
+2. replaces the sources in the `synosnap` package with those from `build-tools/patches/synosnap/`, sets the module version and leaves the automatic DKMS build enabled from Debian 12 onwards,
+3. enters the module version in the `DRIVER_INFO` file of the agent package; otherwise the package remains unchanged,
+4. replaces the fixed package list in the installation script with `kernel_packages.sh` and includes `agent_driver_info.sh`, so that the agent is reinstalled even if the agent version is the same when only the kernel module has changed,
+5. writes the new `install.run` to the current directory (or to `OUTPUT_DIR`).
 
-Das gebaute `install.run` enthält proprietäre Programme von Synology. Es gehört nicht in dieses Repository und wird nicht öffentlich weitergegeben.
+The built `install.run` contains proprietary programs by Synology. It does not belong in this repository and is not distributed publicly.
 
-## Installieren und aktualisieren
+## Installing and updating
 
-Erstinstallation und Aktualisierung laufen auf Debian, Ubuntu und Proxmox gleich, mit `sudo bash install.run`. Auf Fedora ebenso, mit dem dort gebauten Installer ([Fedora](#fedora)), auf Gentoo mit `install-gentoo.sh` ([Gentoo](#gentoo)).
+First installation and update work the same way on Debian, Ubuntu and Proxmox, with `sudo bash install.run`. The same goes for Fedora, with the installer built there ([Fedora](#fedora)); on Gentoo use `install-gentoo.sh` ([Gentoo](#gentoo)).
 
-- Bei einer Aktualisierung ersetzt der Installer den Agenten, wenn dessen Build-Nummer größer ist als die installierte, und das Modul, wenn dessen Version größer ist.
-- Das Paket „Active Backup for Business“ auf dem NAS sollte mindestens so neu sein wie der Agent.
-- Nach einem Wechsel des Moduls ist die erste Sicherung laut Synology eine Vollsicherung.
-- Nicht während einer laufenden Sicherung aktualisieren.
+- During an update, the installer replaces the agent if its build number is higher than the installed one, and the module if its version is higher.
+- The "Active Backup for Business" package on the NAS should be at least as new as the agent.
+- After a change of the module, the first backup is a full backup, according to Synology.
+- Do not update while a backup is running.
 
 ## Fedora
 
-**Stand:** Bauen, Installieren, Aktualisieren und Entfernen sind auf einer VM mit Fedora 45 Server getestet (Kernel `7.3.11-300.fc45.x86_64`, Secure Boot an, SELinux „enforcing“). Der Eintrag des Schlüssels und der Neustart sind ebenfalls getestet: Das Modul lädt beim Start aus dem Initramfs, der Dienst läuft. **Nicht getestet** sind dort bisher Anmeldung am NAS, Voll- und Folgesicherung, die Änderungsverfolgung über einen Neustart, ein Kernel-Update mit DKMS-Neubau und andere Red-Hat-artige Systeme. Das Modul lädt mit Secure Boot erst, wenn der Schlüssel eingetragen ist. Aufbau und Gründe stehen in [FORK.md](FORK.md#fedora).
+**Status:** Building, installing, updating and removing are tested on a VM with Fedora 45 Server (kernel `7.3.11-300.fc45.x86_64`, Secure Boot on, SELinux "enforcing"). Enrolling the key and the reboot are tested as well: the module loads from the initramfs at boot, the service is running. **Not tested** there so far are login to the NAS, full and subsequent backup, change tracking across a reboot, a kernel update with a DKMS rebuild and other Red Hat-like systems. With Secure Boot, the module only loads once the key is enrolled. Design and rationale are described in [FORK.md](FORK.md#fedora).
 
-Synology bietet für Red-Hat-artige Systeme einen eigenen Installer mit RPM-Paketen an, offiziell für Fedora 38 bis 42. Auf Fedora 45 lehnt `rpm` diese Pakete ab, und das enthaltene Modul unterstützt den Kernel nicht. `build-tools/build-rpm.sh` packt sie mit dem Modul dieses Forks neu. Es entstehen echte RPM-Pakete: Sie stehen in der Paketdatenbank, DKMS baut das Modul bei Kernel-Updates neu, und `dnf remove` entfernt sie wieder.
+Synology offers a separate installer with RPM packages for Red Hat-like systems, officially for Fedora 38 to 42. On Fedora 45, `rpm` rejects these packages, and the included module does not support the kernel. `build-tools/build-rpm.sh` repackages them with this fork's module. The result is real RPM packages: they are listed in the package database, DKMS rebuilds the module on kernel updates, and `dnf remove` removes them again.
 
-### Installieren
+### Installing
 
-Vorher einen Rückweg schaffen (Snapshot der VM oder Sicherung). Der laufende Kernel muss der neueste aus den Paketquellen sein, weil Fedora nur für diesen die Header (`kernel-devel`) bereithält; sonst zuerst `sudo dnf upgrade` und neu starten.
+Create a way back first (snapshot of the VM or a backup). The running kernel must be the latest one from the package repositories, because Fedora only provides the headers (`kernel-devel`) for that one; otherwise run `sudo dnf upgrade` first and reboot.
 
 ```bash
 sudo dnf install git unzip rpm-build cpio
@@ -197,11 +199,11 @@ bash build-tools/build-rpm.sh original/install.run
 sudo bash install.run
 ```
 
-- Den RPM-Installer laden (`…-x64-rpm.zip`), nicht den für Debian. `build-rpm.sh` bricht ab, wenn es nicht genau diese Fassung ist.
-- Gebaut wird als normaler Benutzer, auf dem Zielrechner oder einem anderen Fedora. Das dauert rund 40 Sekunden.
-- Der Installer holt `kernel-devel` für den laufenden Kernel, `make`, `bc` und `dkms` selbst; `gcc` kommt als Abhängigkeit mit.
+- Download the RPM installer (`…-x64-rpm.zip`), not the one for Debian. `build-rpm.sh` aborts if it is not exactly this version.
+- Build as a normal user, on the target machine or on another Fedora system. This takes around 40 seconds.
+- The installer fetches `kernel-devel` for the running kernel, `make`, `bc` and `dkms` itself; `gcc` comes along as a dependency.
 
-Prüfen:
+Check:
 
 ```bash
 rpm -q synosnap synology-active-backup-business-linux-service
@@ -211,41 +213,41 @@ lsmod | grep synosnap
 sudo abb-cli -s
 ```
 
-- `dkms status` zeigt `synosnap/0.12.1206, <Kernel>, x86_64: installed`, `modinfo` zeigt `DKMS module signing key`.
-- `abb-cli -s` meldet vor der Anmeldung `No connection found`.
-- Zeigt `lsmod` nichts, ist meistens Secure Boot der Grund (nächster Abschnitt).
+- `dkms status` shows `synosnap/0.12.1206, <Kernel>, x86_64: installed`, `modinfo` shows `DKMS module signing key`.
+- `abb-cli -s` reports `No connection found` before login.
+- If `lsmod` shows nothing, Secure Boot is usually the reason (next section).
 
-Ohne Secure Boot, oder wenn der Schlüssel schon eingetragen ist, folgt die Anmeldung mit `sudo abb-cli -c`.
+Without Secure Boot, or if the key is already enrolled, the next step is to log in with `sudo abb-cli -c`.
 
 ### Secure Boot
 
-Ob es an ist, zeigt `mokutil --sb-state`. DKMS signiert das Modul beim Bau mit einem eigenen Schlüssel. Solange dieser nicht eingetragen ist, lehnt der Kernel das Modul ab (`Key was rejected by service`), und es gibt keine Sicherung. Der Installer läuft trotzdem durch und nennt am Ende diese Schritte:
+`mokutil --sb-state` shows whether it is on. DKMS signs the module with its own key during the build. As long as this key is not enrolled, the kernel rejects the module (`Key was rejected by service`), and there is no backup. The installer completes anyway and lists these steps at the end:
 
 ```bash
 sudo mokutil --import /var/lib/dkms/mok.pub
 sudo reboot
 ```
 
-1. `mokutil` fragt nach einem Einmalkennwort; es wird nur für den nächsten Start gebraucht.
-2. Beim Neustart erscheint **an der Konsole des Rechners** (nicht per SSH erreichbar) ein blauer Bildschirm (MOK-Manager). Dort **innerhalb weniger Sekunden eine beliebige Taste drücken**, sonst startet der Rechner normal weiter. Dann: „Enroll MOK“, „Continue“, „Yes“, Kennwort eingeben, „Reboot“. Wurde keine Taste gedrückt, beide Befehle wiederholen.
-3. Danach muss `lsmod | grep synosnap` das Modul zeigen, und `mokutil --test-key /var/lib/dkms/mok.pub` meldet `is already enrolled`.
+1. `mokutil` asks for a one-time password; it is only needed for the next boot.
+2. During the reboot, a blue screen (MOK manager) appears **on the machine's console** (not reachable via SSH). There, **press any key within a few seconds**, otherwise the machine continues to boot normally. Then: "Enroll MOK", "Continue", "Yes", enter the password, "Reboot". If no key was pressed, repeat both commands.
+3. After that, `lsmod | grep synosnap` must show the module, and `mokutil --test-key /var/lib/dkms/mok.pub` reports `is already enrolled`.
 
-Das ist einmal nötig, auch für spätere Kernel und Modulversionen, solange `/var/lib/dkms/mok.key` erhalten bleibt. Wer den Schlüssel einträgt, vertraut damit jedem Modul, das mit ihm signiert ist; die Datei `mok.key` ist nur für root lesbar und soll es bleiben.
+This is needed once, and also covers later kernels and module versions, as long as `/var/lib/dkms/mok.key` is preserved. By enrolling the key you trust every module signed with it; the file `mok.key` is readable only by root and should stay that way.
 
-Bis das Modul lädt, gilt `systemd-modules-load.service` als fehlgeschlagen, und der Agent versucht es bei jedem Start seines Dienstes noch einmal: Er ruft `dkms install` auf, und DKMS erneuert dabei das Initramfs. Nach der Installation deshalb erst neu starten, wenn `pgrep dracut` nichts mehr anzeigt.
+Until the module loads, `systemd-modules-load.service` counts as failed, and the agent tries again every time its service starts: it calls `dkms install`, and DKMS regenerates the initramfs in the process. After the installation, therefore, only reboot once `pgrep dracut` no longer shows anything.
 
-### Kernel-Updates
+### Kernel updates
 
-DKMS baut das Modul bei `dnf upgrade` für den neuen Kernel, bevor dessen Initramfs entsteht. Die passenden Header kommen mit, weil `dkms` auf Fedora das Paket `kernel-devel-matched` mitbringt. Das ist aus den Paketen und Haken abgelesen, ein Kernel-Update selbst ist nicht getestet.
+During `dnf upgrade`, DKMS builds the module for the new kernel before that kernel's initramfs is created. The matching headers come along because on Fedora `dkms` brings in the package `kernel-devel-matched`. This was read from the packages and hooks; a kernel update itself has not been tested.
 
-- Vor dem Neustart prüfen: `sudo dkms status` nennt den neuen Kernel mit `installed`.
-- Fedora wechselt innerhalb einer Version auf neue Kernelserien (z. B. 7.3 auf 7.4), früher als Debian oder Proxmox. Baut das Modul dagegen nicht, startet der neue Kernel ohne Modul und damit ohne Sicherung. Dann den vorigen Kernel im Bootmenü wählen, bis es einen neuen Stand dieses Forks gibt. Auch wenn es baut, müssen die nachgebauten Kernelstrukturen zur neuen Serie passen ([Grenzen und Risiken](#grenzen-und-risiken)).
+- Check before the reboot: `sudo dkms status` lists the new kernel with `installed`.
+- Fedora moves to new kernel series within a release (e.g. 7.3 to 7.4), earlier than Debian or Proxmox. If the module does not build against it, the new kernel boots without the module and therefore without backup. In that case, select the previous kernel in the boot menu until there is a new version of this fork. Even if it builds, the replicated kernel structures must match the new series ([Limitations and risks](#limitations-and-risks)).
 
-### Neuer Stand dieses Forks
+### New version of this fork
 
-Checkout aktualisieren, `build-rpm.sh` und `install.run` wie bei der Erstinstallation aufrufen. Der Installer ersetzt das Modul, wenn seine Version höher ist, und trägt sie beim Agenten ein; Anmeldung und Protokolle bleiben erhalten. Nicht während einer laufenden Sicherung.
+Update the checkout, then run `build-rpm.sh` and `install.run` as for the first installation. The installer replaces the module if its version is higher and enters it in the agent's records; login and logs are preserved. Not while a backup is running.
 
-### Entfernen
+### Removing
 
 ```bash
 sudo dnf remove synology-active-backup-business-linux-service
@@ -253,37 +255,37 @@ sudo dnf remove synosnap
 sudo rmdir /opt/Synology
 ```
 
-- In dieser Reihenfolge: zuerst den Agenten, dann das Modul. `synosnap` entfernt auch das DKMS-Modul, das SELinux-Modul und seinen Teil im Initramfs, dazu die Snapshot-Daten auf den eingehängten Dateisystemen.
-- `rpm` meldet dabei zweimal „remove failed“ für Dateien, die Synologys Skript schon selbst gelöscht hat; das ist harmlos.
-- Es bleiben `dkms`, `kernel-devel` und die Bauwerkzeuge, der Schlüssel unter `/var/lib/dkms` und die leeren Ordner `/etc/kernel/postinst.d` und `/etc/kernel/prerm.d`.
+- In this order: first the agent, then the module. `synosnap` also removes the DKMS module, the SELinux module and its part in the initramfs, as well as the snapshot data on the mounted file systems.
+- `rpm` reports "remove failed" twice for files that Synology's script has already deleted itself; this is harmless.
+- What remains: `dkms`, `kernel-devel` and the build tools, the key under `/var/lib/dkms` and the empty directories `/etc/kernel/postinst.d` and `/etc/kernel/prerm.d`.
 
-### Grenzen auf Fedora
+### Limitations on Fedora
 
-- Andere Red-Hat-artige Systeme (RHEL, CentOS Stream, Rocky, Alma) sind nicht getestet. RHEL 6 wird nicht unterstützt; Synologys altes Modul 0.10.19 dafür ist nicht enthalten.
-- Synologys Installer legt vor dem Umbau eine Kopie des Initramfs an (`/boot/initramfs-<Kernel>.img.old-syno`). Auf Fedora taugt sie nicht als Rückweg: DKMS hat das Initramfs da schon mit dem Modul erneuert. Startet der Rechner nicht, den Rettungseintrag oder einen älteren Kernel im Bootmenü wählen.
-- Die Pakete sind nicht signiert, `dnf upgrade` aktualisiert sie nicht.
+- Other Red Hat-like systems (RHEL, CentOS Stream, Rocky, Alma) are not tested. RHEL 6 is not supported; Synology's old module 0.10.19 for it is not included.
+- Before the rebuild, Synology's installer creates a copy of the initramfs (`/boot/initramfs-<Kernel>.img.old-syno`). On Fedora it is no use as a way back: by then DKMS has already regenerated the initramfs with the module. If the machine does not boot, select the rescue entry or an older kernel in the boot menu.
+- The packages are not signed; `dnf upgrade` does not update them.
 
 ## Gentoo
 
-**Stand: in Arbeit.** Auf einer Gentoo-VM mit selbst gebautem Kernel `7.4.0-gentoo` laufen Bau und Laden des Moduls, die Installation und der Start des Agentendienstes. Der Haken für Kernel-Updates ist dort von Hand aufgerufen getestet; mit einem echten `make install` baut er das Modul für einen neu gebauten Kernel neu und lässt es bei unverändertem Kernel stehen, und nach dem Neustart in den neuen Kernel wird es geladen. Anmeldung am NAS, Sicherung und ein Neustart mit laufender Änderungsverfolgung sind noch nicht getestet. Aufbau und Gründe stehen in [FORK.md](FORK.md#gentoo).
+**Status: work in progress.** On a Gentoo VM with a self-built kernel `7.4.0-gentoo`, building and loading the module, the installation and starting the agent service work. The hook for kernel updates has been tested there by invoking it by hand; with a real `make install` it rebuilds the module for a newly built kernel and leaves it in place if the kernel is unchanged, and after the reboot into the new kernel it is loaded. Login to the NAS, backup and a reboot with change tracking active have not been tested yet. Design and rationale are described in [FORK.md](FORK.md#gentoo).
 
-Der Schnellstart oben gilt für Gentoo nicht: Es gibt dort kein `dpkg`, also auch kein `install.run`. Stattdessen installiert `build-tools/install-gentoo.sh` direkt aus Synologys Original, ohne DKMS.
+The quick start above does not apply to Gentoo: there is no `dpkg` there, and therefore no `install.run` either. Instead, `build-tools/install-gentoo.sh` installs directly from Synology's original, without DKMS.
 
-### Voraussetzungen
+### Requirements
 
-- x86_64, systemd (OpenRC wird nicht unterstützt), `gcc`, `make`, `git`, `wget`, `unzip`; `ar` und `xz` sind auf Gentoo ohnehin da.
-- `/` auf ext4 oder XFS ([Unterstützte Dateisysteme](#unterstützte-dateisysteme)).
-- Der gebaute Kernelquellbaum, erreichbar als `/lib/modules/<Kernel>/build` (bei `make modules_install` aus `/usr/src/linux` ist das so), mit `.config` und `System.map`.
-- Diese Kerneloptionen, fest eingebaut:
+- x86_64, systemd (OpenRC is not supported), `gcc`, `make`, `git`, `wget`, `unzip`; `ar` and `xz` are present on Gentoo anyway.
+- `/` on ext4 or XFS ([Supported file systems](#supported-file-systems)).
+- The built kernel source tree, reachable as `/lib/modules/<Kernel>/build` (this is the case with `make modules_install` from `/usr/src/linux`), with `.config` and `System.map`.
+- These kernel options, built in:
 
-| Option | Wozu |
+| Option | Purpose |
 |---|---|
-| `CONFIG_MODULES`, `CONFIG_MODULE_UNLOAD` | das Modul laden und beim Aktualisieren entladen |
-| `CONFIG_FTRACE`, `CONFIG_FUNCTION_TRACER`, `CONFIG_DYNAMIC_FTRACE` | darüber hängt sich das Modul in die Mount-Aufrufe |
-| `CONFIG_KPROBES` | Adressen von Kernelfunktionen ermitteln |
-| `CONFIG_KALLSYMS`, `CONFIG_KALLSYMS_ALL` | Symbole des Kernels auflösen |
+| `CONFIG_MODULES`, `CONFIG_MODULE_UNLOAD` | load the module and unload it when updating |
+| `CONFIG_FTRACE`, `CONFIG_FUNCTION_TRACER`, `CONFIG_DYNAMIC_FTRACE` | the module uses these to hook into the mount calls |
+| `CONFIG_KPROBES` | determine addresses of kernel functions |
+| `CONFIG_KALLSYMS`, `CONFIG_KALLSYMS_ALL` | resolve kernel symbols |
 
-Setzen und prüfen (oder über `make menuconfig`; die Tracer stehen unter „Kernel hacking“):
+Set and check them (or use `make menuconfig`; the tracers are under "Kernel hacking"):
 
 ```bash
 cd /usr/src/linux
@@ -292,13 +294,13 @@ sudo make olddefconfig
 grep -E "^CONFIG_(MODULES|MODULE_UNLOAD|FUNCTION_TRACER|DYNAMIC_FTRACE|KPROBES|KALLSYMS|KALLSYMS_ALL)=y" .config
 ```
 
-`grep` muss sieben Zeilen zeigen. Danach den Kernel bauen, installieren und in ihn starten. Auf der Test-VM wurden die Optionen über `make menuconfig` gesetzt; der Weg über `scripts/config` ist nicht eigens getestet. Das Installationsskript prüft die Optionen selbst und bricht sonst ab.
+`grep` must show seven lines. Then build and install the kernel and boot into it. On the test VM the options were set via `make menuconfig`; the way via `scripts/config` has not been tested separately. The installation script checks the options itself and aborts if they are not met.
 
-Nicht nötig: ein Initramfs, DKMS, Modulsignaturen. Mit Secure Boot oder Kernel-Lockdown ist das nicht getestet.
+Not needed: an initramfs, DKMS, module signatures. This has not been tested with Secure Boot or kernel lockdown.
 
-### Installieren
+### Installing
 
-Vorher einen Rückweg schaffen (Snapshot der VM oder Sicherung). Dann im laufenden Zielkernel:
+Create a way back first (snapshot of the VM or a backup). Then, in the running target kernel:
 
 ```bash
 git clone --branch v1.2.0 https://github.com/mthax/abb-linux-agent.git
@@ -309,7 +311,7 @@ sudo bash build-tools/install-gentoo.sh original/install.run
 sudo abb-cli -c
 ```
 
-`install-gentoo.sh` gibt es ab Release 1.1.0. Das Skript endet mit `[ OK ] Agent 3.2.4-5568 installiert, Dienst läuft`. Prüfen:
+`install-gentoo.sh` is available from release 1.1.0. The script ends with `[ OK ] Agent 3.2.4-5568 installiert, Dienst läuft` (agent installed, service running). Check:
 
 ```bash
 lsmod | grep synosnap
@@ -319,15 +321,15 @@ systemctl is-active synology-active-backup-business-linux-service
 sudo abb-cli -s
 ```
 
-- `/sys/module/synosnap/version` zeigt `0.12.1206`.
-- `abb-cli -s` meldet vor der Anmeldung `No connection found`.
-- Im Kernel-Log (`sudo dmesg | grep -i -E "synosnap|netlink"`) stehen nur `loading out-of-tree module taints kernel` und `netlink init`.
+- `/sys/module/synosnap/version` shows `0.12.1206`.
+- `abb-cli -s` reports `No connection found` before login.
+- The kernel log (`sudo dmesg | grep -i -E "synosnap|netlink"`) contains only `loading out-of-tree module taints kernel` and `netlink init`.
 
-### Kernel neu bauen oder aktualisieren
+### Rebuilding or updating the kernel
 
-Das Modul muss zu genau dem Kernelbau passen, mit dem der Rechner läuft, auch wenn sich die Versionsnummer nicht ändert. Passt es nicht, lädt ein Wächter es nicht ([Einzelheiten](FORK.md#der-wächter)); es gibt dann keine Sicherung, aber auch keinen Schaden.
+The module must match exactly the kernel build the machine is running, even if the version number does not change. If it does not match, a guard prevents it from being loaded ([details](FORK.md#der-wächter)); there is then no backup, but no damage either.
 
-**Automatisch:** Die Installation legt den Haken `/etc/kernel/install.d/95-synosnap.install` an. Ist `sys-kernel/installkernel` mit `USE=systemd` gebaut, ruft `make install` ihn über `kernel-install` auf, und er baut das Modul für den neuen Kernel. Der gewohnte Ablauf bleibt:
+**Automatically:** The installation creates the hook `/etc/kernel/install.d/95-synosnap.install`. If `sys-kernel/installkernel` is built with `USE=systemd`, `make install` invokes it via `kernel-install`, and it builds the module for the new kernel. The usual procedure stays the same:
 
 ```bash
 cd /usr/src/linux
@@ -337,95 +339,95 @@ sudo make install
 sudo reboot
 ```
 
-- Prüfen, ob `installkernel` so gebaut ist: `grep -c systemd /var/db/pkg/sys-kernel/installkernel-*/USE` zeigt `1`.
-- In der Ausgabe von `make install` steht `[ OK ] Modul für '<Kernel> <Bauzeile>' abgelegt`, bei unverändertem Kernel stattdessen `… liegt schon bereit`. Je nach Einstellung zeigt `kernel-install` die Ausgabe der Haken nur mit `KERNEL_INSTALL_VERBOSE=1`.
-- Vor dem Neustart prüfen: `cat /lib/modules/<Kernel>/extra/synosnap.built-for` zeigt die Version und die Bauzeile des neuen Kernels.
-- Nach dem Neustart prüfen: `lsmod | grep synosnap` und `sudo abb-cli -s`.
-- Reihenfolge einhalten: erst `make`, dann `make install`. Wer danach noch einmal baut, ruft auch `make install` noch einmal auf.
-- Scheitert der Bau des Moduls, steht in der Ausgabe `synosnap: Modul fuer <Kernel> NICHT gebaut`. Der Kernel wird trotzdem installiert und startet, nur ohne Sicherung.
+- Check whether `installkernel` is built this way: `grep -c systemd /var/db/pkg/sys-kernel/installkernel-*/USE` shows `1`.
+- The output of `make install` contains `[ OK ] Modul für '<Kernel> <Bauzeile>' abgelegt` (module for this kernel and build line put in place), or, if the kernel is unchanged, `… liegt schon bereit` (already in place) instead. Depending on the configuration, `kernel-install` shows the output of the hooks only with `KERNEL_INSTALL_VERBOSE=1`.
+- Check before the reboot: `cat /lib/modules/<Kernel>/extra/synosnap.built-for` shows the version and the build line of the new kernel.
+- Check after the reboot: `lsmod | grep synosnap` and `sudo abb-cli -s`.
+- Keep to the order: first `make`, then `make install`. If you build again after that, run `make install` again as well.
+- If building the module fails, the output contains `synosnap: Modul fuer <Kernel> NICHT gebaut` (module NOT built for this kernel). The kernel is installed anyway and boots, just without backup.
 
-**Von Hand** (ohne `kernel-install`, oder wenn der Haken nicht gelaufen ist):
+**By hand** (without `kernel-install`, or if the hook did not run):
 
 ```bash
-sudo /opt/synosnap/install-gentoo.sh --rebuild-module <Kernel>   # vor dem Neustart, für den neu gebauten Kernel
-sudo /opt/synosnap/install-gentoo.sh --rebuild-module            # nach dem Neustart, für den laufenden Kernel
+sudo /opt/synosnap/install-gentoo.sh --rebuild-module <Kernel>   # before the reboot, for the newly built kernel
+sudo /opt/synosnap/install-gentoo.sh --rebuild-module            # after the reboot, for the running kernel
 ```
 
-Woran man ein fehlendes Modul nach dem Neustart erkennt: `lsmod` zeigt `synosnap` nicht, `systemctl --failed` nennt `systemd-modules-load.service`, und im Kernel-Log steht `synosnap: Modul ist nicht fuer diesen Kernel gebaut`.
+How to recognize a missing module after the reboot: `lsmod` does not show `synosnap`, `systemctl --failed` lists `systemd-modules-load.service`, and the kernel log contains `synosnap: Modul ist nicht fuer diesen Kernel gebaut` (module is not built for this kernel).
 
-**Neue Kernelserie** (z. B. 7.4 auf 7.5): Vorher prüfen, ob das Modul dagegen baut und ob die nachgebauten Kernelstrukturen noch stimmen ([Grenzen und Risiken](#grenzen-und-risiken)). Bei `make oldconfig` die Optionen aus der Tabelle behalten.
+**New kernel series** (e.g. 7.4 to 7.5): Check beforehand whether the module builds against it and whether the replicated kernel structures are still correct ([Limitations and risks](#limitations-and-risks)). With `make oldconfig`, keep the options from the table.
 
-### Neuer Stand dieses Forks
+### New version of this fork
 
-Checkout aktualisieren (`git pull`), bei einer neuen Synology-Basis das neue Original laden, dann das Skript wie bei der Erstinstallation aufrufen. Anmeldung und Protokolle des Agenten bleiben erhalten. Nicht während einer laufenden Sicherung; die erste Sicherung danach ist laut Synology eine Vollsicherung.
+Update the checkout (`git pull`), download the new original if there is a new Synology base, then run the script as for the first installation. The agent's login and logs are preserved. Not while a backup is running; the first backup after that is a full backup, according to Synology.
 
-### Entfernen
+### Removing
 
 ```bash
 sudo /opt/synosnap/install-gentoo.sh --uninstall
 ```
 
-Entfernt Agent, Modul, Haken, Wächter und die Snapshot-Daten (`.synosnap_data`) auf den eingehängten Dateisystemen. Nicht getestet.
+Removes the agent, module, hook, guard and the snapshot data (`.synosnap_data`) on the mounted file systems. Not tested.
 
-### Grenzen auf Gentoo
+### Limitations on Gentoo
 
-- Ohne Initramfs fehlt der Schritt, der auf Debian beim Start die Änderungsverfolgung übernimmt. Zu rechnen ist mit einer Vollsicherung nach jedem Neustart; getestet ist es nicht.
-- Der Kompiliertest deckt Gentoo nicht ab. Jeder selbst konfigurierte Kernel ist ein eigener Fall.
-- Portage kennt die installierten Dateien nicht; sie verschwinden nur über `--uninstall`.
+- Without an initramfs, the step that takes over the change tracking at boot on Debian is missing. Expect a full backup after every reboot; this has not been tested.
+- The compile test does not cover Gentoo. Every self-configured kernel is a case of its own.
+- Portage does not know about the installed files; they only go away via `--uninstall`.
 
-## Deinstallieren
+## Uninstalling
 
 ```bash
 sudo dpkg -r synology-active-backup-business-linux-service
 sudo dpkg -r synosnap
 ```
 
-Auf Fedora stattdessen mit `dnf remove` ([Fedora](#entfernen)), auf Gentoo mit `sudo /opt/synosnap/install-gentoo.sh --uninstall` ([Gentoo](#gentoo)).
+On Fedora, use `dnf remove` instead ([Fedora](#removing)), on Gentoo `sudo /opt/synosnap/install-gentoo.sh --uninstall` ([Gentoo](#gentoo)).
 
-Bleibt nach einem gescheiterten Bau ein Rest in DKMS zurück:
+If a failed build leaves a remnant in DKMS:
 
 ```bash
 sudo dkms remove synosnap/0.12.1206 --all
 ```
 
-## Aufbau
+## Repository layout
 
 ```
 build-tools/
-  build.sh                  Build-Skript für Debian, Ubuntu und Proxmox
-  build-rpm.sh              Build-Skript für Fedora (RPM-Pakete)
-  install-gentoo.sh         Installation auf Gentoo ohne dpkg und DKMS, mit Haken für Kernel-Updates (in Arbeit)
+  build.sh                  Build script for Debian, Ubuntu and Proxmox
+  build-rpm.sh              Build script for Fedora (RPM packages)
+  install-gentoo.sh         Installation on Gentoo without dpkg and DKMS, with a hook for kernel updates (work in progress)
   patches/
-    variables.sh            Dateinamen und Versionen für den Installer
-    kernel_packages.sh      Paketliste des Installers, mit Zweig für Proxmox
-    agent_driver_info.sh    Agent neu installieren, wenn nur das Modul neu ist
-    rpm/                    dasselbe für den RPM-Installer, dazu der Hinweis bei Secure Boot
-    synosnap/               Quellen des Kernelmoduls
-      configure-tests/      Tests, die die Fähigkeiten des Zielkernels erkennen
-.gitlab-ci.yml              Kompiliertest in GitLab
-.github/workflows/          Kompiliertest im GitHub-Spiegel
+    variables.sh            File names and versions for the installer
+    kernel_packages.sh      Package list of the installer, with a branch for Proxmox
+    agent_driver_info.sh    Reinstall the agent if only the module is new
+    rpm/                    The same for the RPM installer, plus the notice for Secure Boot
+    synosnap/               Sources of the kernel module
+      configure-tests/      Tests that detect the capabilities of the target kernel
+.gitlab-ci.yml              Compile test in GitLab
+.github/workflows/          Compile test in the GitHub mirror
 LICENSE                     GPL v2
-ANLEITUNG.md                Schritt für Schritt von null bis zur geprüften Sicherung
-FORK.md                     Herkunft, Abweichungen, Versionen, Upstream-Abgleich
-TODO.md                     offene Aufgaben
-changelog.md                Änderungen
-verify_build.sh             prüft ein mit build.sh gebautes install.run gegen den Checkout und das Original
+ANLEITUNG.md                Step by step from zero to a verified backup
+FORK.md                     Origin, deviations, versions, upstream synchronization
+TODO.md                     Open tasks
+changelog.md                Changes
+verify_build.sh             Checks an install.run built with build.sh against the checkout and the original
 ```
 
-## Grenzen und Risiken
+## Limitations and risks
 
-- Der Kernel bietet Modulen keine stabile Schnittstelle. Jede neue Kernelversion kann dazu führen, dass das Modul nicht mehr baut oder falsch arbeitet. Vor einem Kernel-Update den Kompiliertest um den neuen Kernel ergänzen.
-- Das Modul greift tief in die Verarbeitung von Schreibzugriffen ein, bildet interne Kernelstrukturen nach und ruft Kernelfunktionen über Adressen aus der `System.map` auf. Fehler dort findet kein Compiler; sie können den Rechner einfrieren oder Daten beschädigen.
-- Unter Schreiblast hält das Modul die alten Daten im Arbeitsspeicher, bis sie in der COW-Datei stehen; eine Obergrenze gibt es nicht, es gibt den Snapshot erst unter 5 % verfügbarem Speicher auf. Liegt eine Swap-Datei auf dem gesicherten Volume, braucht jede ausgelagerte Seite zuerst weiteren Speicher. Ein Rechner mit knappem Speicher kann sich so während der Sicherung festlaufen. Aus dem Quelltext hergeleitet und als Erklärung für einen früheren Hänger vermutet, nicht belegt. Abhilfe: genug Arbeitsspeicher, oder den Swap auf ein Volume legen, das nicht gesichert wird.
-- Baut das Modul gegen einen neu installierten Kernel nicht, kann die Einrichtung des Kernelpakets scheitern und `apt` mit Fehler enden.
+- The kernel offers modules no stable interface. Any new kernel version can cause the module to stop building or to work incorrectly. Before a kernel update, add the new kernel to the compile test.
+- The module intervenes deeply in the processing of writes, replicates internal kernel structures and calls kernel functions via addresses from `System.map`. No compiler finds errors there; they can freeze the machine or corrupt data.
+- Under write load, the module keeps the old data in memory until it has been written to the COW file; there is no upper limit, and it only gives up the snapshot when available memory falls below 5%. If a swap file is located on the backed-up volume, every page swapped out first needs additional memory. A machine that is short on memory can lock up this way during the backup. Derived from the source code and suspected as the explanation for an earlier hang, not confirmed. Remedy: enough memory, or put the swap on a volume that is not backed up.
+- If the module does not build against a newly installed kernel, the configuration of the kernel package can fail and `apt` can end with errors.
 
-## Herkunft und Mitwirkende
+## Origin and contributors
 
-- Upstream dieses Forks: [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent). Von dort stammen das Build-Verfahren und die Anpassungen für die Kernel 6.15 bis 7.0.
-- [Árpád Szász](https://github.com/arpadszasz): `TEMP_DIR`, Korrektur beim Entpacken, DKMS-Autoinstall ab Debian 12 (im Upstream).
-- [noidvan](https://github.com/noidvan): Ursache und Korrektur der Datenbeschädigung ab Kernel 6.17 (im Upstream).
-- Das Modul `synosnap` von Synology beruht auf [elastio-snap](https://github.com/Axcient/elastio-snap) (heute Axcient), das wiederum auf [dattobd](https://github.com/datto/dattobd) von Datto.
+- Upstream of this fork: [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent). The build method and the adaptations for kernels 6.15 to 7.0 come from there.
+- [Árpád Szász](https://github.com/arpadszasz): `TEMP_DIR`, fix for unpacking, DKMS autoinstall from Debian 12 onwards (in the upstream).
+- [noidvan](https://github.com/noidvan): cause and fix of the data corruption from kernel 6.17 onwards (in the upstream).
+- Synology's `synosnap` module is based on [elastio-snap](https://github.com/Axcient/elastio-snap) (now Axcient), which in turn is based on [dattobd](https://github.com/datto/dattobd) by Datto.
 
-## Lizenz
+## License
 
-Die Quellen des Kernelmoduls stehen unter der GPL v2 (`GPL-2.0-only`). Die Änderungen in diesem Repository stehen unter derselben Lizenz. Der Lizenztext steht in [LICENSE](LICENSE). Der Synology-Installer und die Programme des Agenten sind proprietär und nicht Teil dieses Repositorys.
+The sources of the kernel module are licensed under the GPL v2 (`GPL-2.0-only`). The changes in this repository are under the same license. The license text is in [LICENSE](LICENSE). The Synology installer and the agent's programs are proprietary and not part of this repository.
