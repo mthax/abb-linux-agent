@@ -4,7 +4,7 @@
 # Aufruf (auf Fedora, ohne root):
 #   bash build-tools/build-rpm.sh /pfad/zum/original-install.run
 #
-# Ergebnis: install.run im aktuellen Verzeichnis (oder in $OUTPUT_DIR). Zwischenstände (rund 700 MB) liegen unter
+# Ergebnis: install.run im aktuellen Verzeichnis (oder in $OUTPUT_DIR). Zwischenstände (mehrere hundert MB) liegen unter
 # $TEMP_DIR, Vorgabe /var/tmp, weil /tmp auf Fedora im Arbeitsspeicher liegt.
 #
 # Voraussetzungen: rpmbuild (Paket rpm-build), rpm2cpio, cpio, tar, gzip
