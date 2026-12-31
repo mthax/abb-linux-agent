@@ -30,6 +30,7 @@ Nur Vorschläge, noch nicht beauftragt.
 
 ### Klären
 
+- [ ] AB30 Fedora: Live-Test, Anmeldung und Sicherung stehen aus. Stand 31.12.2026: Installer gebaut, Installation, Aktualisierung und Entfernen auf einer VM mit Fedora 45 Server belegt, Modul von DKMS signiert; mit Secure Boot lehnt der Kernel es ab, bis der Schlüssel eingetragen ist. Offen: Schlüssel eintragen, Laden des Moduls, Neustart mit `/` auf XFS (vorher Snapshot), Anmeldung, Voll- und Folgesicherung, Kernel-Update. Stand 31.12.2026 (später): Schlüssel eingetragen, Modul lädt beim Start aus dem Initramfs, Dienst läuft. Offen: Anmeldung am NAS, Sicherung, Neustart danach, Kernel-Update.
 - [ ] AB16 Secure Boot auf einem Proxmox-Host: Signatur und Eintrag des Schlüssels klären, bevor der Agent dort installiert wird.
 - [x] AB17 Header beim Wechsel der Proxmox-Kernelserie von Hand nachziehen (Betriebshinweis in `FORK.md`). Erledigt 28.12.2026 (Entscheidung): bleibt Betriebshinweis in `FORK.md` und `ANLEITUNG.md`; eine neue Kernelserie wird auf Proxmox nur von Hand installiert, dabei gehören die Header dazu.
 - [x] AB18 Fehlgeschlagener Modulbau hält ein Kernel-Update auf. Erledigt 28.12.2026 (Entscheidung): keine Änderung am Code, der laute Fehler ist gewollt; Ausweg steht in der `ANLEITUNG.md`.

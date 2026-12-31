@@ -17,7 +17,7 @@ Der Agent sichert einen Linux-Rechner blockweise auf ein Synology-NAS. Dafür ba
 | Gesichert | ext2, ext3, ext4 und XFS, auch auf LVM. **Nicht ZFS, nicht Btrfs**; auf Proxmox also das System des Hosts, nicht die Gäste ([Einzelheiten](#unterstützte-dateisysteme)) |
 | Stand | Release 1.2.0: Synology-Agent 3.2.4-5568 vom 21.12.2026 mit unveränderten Programmen, Kernelmodul `synosnap` 0.12.1206 |
 | Neu in 1.2.0 | Fedora mit eigenem Build-Skript für Synologys RPM-Installer, von DKMS signiertem Modul und Hinweis bei Secure Boot; Kompiliertest gegen einen Fedora-Kernel. Das Kernelmodul ist gegenüber 1.0.5 unverändert |
-| Getestet | Installation, Voll- und inkrementelle Sicherung auf Proxmox VE 9, Proxmox Backup Server 4 und Ubuntu 26.04, Neustart auf beiden Proxmox-Systemen. Auf Gentoo bisher nur Installation, Laden des Moduls, Start des Dienstes und ein Kernel-Neubau mit Neustart, noch keine Sicherung. Auf Fedora 45 Installation, Aktualisierung und Entfernen, aber mit Secure Boot noch nicht das Laden des Moduls und keine Sicherung. Die Wiederherstellung nirgends ([Einzelheiten](#getestet)) |
+| Getestet | Installation, Voll- und inkrementelle Sicherung auf Proxmox VE 9, Proxmox Backup Server 4 und Ubuntu 26.04, Neustart auf beiden Proxmox-Systemen. Auf Gentoo bisher nur Installation, Laden des Moduls, Start des Dienstes und ein Kernel-Neubau mit Neustart, noch keine Sicherung. Auf Fedora 45 mit Secure Boot Installation, Aktualisierung, Entfernen, Eintrag des Schlüssels und Start mit dem Modul aus dem Initramfs, aber noch keine Anmeldung und keine Sicherung. Die Wiederherstellung nirgends ([Einzelheiten](#getestet)) |
 
 ## Schnellstart
 
@@ -90,6 +90,7 @@ Stand 31.12.2026, mit Release 1.0, wo nichts anderes dabeisteht. Die Releases 1.
 | Installer bauen (`build-rpm.sh`) | Fedora 45 | zwei Läufe unter verschiedenen Bedingungen bitgleich; die Pakete weichen nur bei den Modulquellen, der Version und `DRIVER_INFO` von Synologys Originalen ab; ein fremdes oder verändertes Original wird abgelehnt |
 | Installation mit Secure Boot, Schlüssel nicht eingetragen | Fedora 45 Server, Kernel `7.3.11-300.fc45.x86_64`, SELinux „enforcing“, `/` auf XFS über LVM | Installer läuft ohne Fehler durch, DKMS baut und signiert das Modul, es liegt im Initramfs, der Dienst des Agenten läuft; der Kernel lehnt das Modul wie erwartet ab, und der Installer nennt die Schritte dafür. SELinux hat Agent und Modul nichts verweigert |
 | Erneute Installation, erzwungene Neuinstallation, Aktualisierung auf eine höhere Modulversion | dieselbe Fedora-VM, Modul nicht geladen | gleicher Stand bleibt unangetastet; bei höherer Version wird das Modul ersetzt und die Version beim Agenten nachgetragen, dessen Daten bleiben erhalten |
+| Schlüssel eintragen, Neustart mit dem Modul | dieselbe Fedora-VM, Modul 0.12.1206, `/` auf XFS über LVM, Agent nicht angemeldet | `mokutil --test-key` meldet `is already enrolled`; das Modul lädt beim Start aus dem Initramfs, und Synologys Initramfs-Skript läuft mit `/` auf XFS über LVM ohne Fehler durch (im Kernel-Log `root block device`, `lvm vgchange`, `mounting … as xfs`). Das System ist `running`, keine Unit ist fehlgeschlagen (`systemd-modules-load` aktiv), der Dienst des Agenten läuft, `/` ist normal `rw` eingehängt, SELinux hat nichts verweigert, und der Agent hat das Initramfs nicht noch einmal neu gebaut. `abb-cli -s` meldet „No connection found“ |
 | Entfernen mit `dnf remove` | dieselbe Fedora-VM, Modul nicht geladen | Pakete, DKMS-Modul, SELinux-Modul, Dienst und der Teil im Initramfs sind weg, es bleiben nur leere Ordner und der Schlüssel von DKMS |
 
 Noch nicht getestet:
@@ -98,10 +99,10 @@ Noch nicht getestet:
 - Aus- und Einhängen eines gesicherten Volumes im laufenden Betrieb
 - gezielte Schreiblast während der Sicherung (belegt ist nur der normale Betrieb der Rechner)
 - Gentoo: Installation, Laden des Moduls und Start des Dienstes laufen auf Kernel `7.4.0-gentoo` ([Gentoo](#gentoo)); auch nach einem Kernel-Neubau mit `make install` und Neustart; Anmeldung, Sicherung und ein Neustart mit laufender Änderungsverfolgung sind dort nicht getestet
-- Fedora: Laden des Moduls mit eingetragenem Schlüssel, Neustart, Anmeldung und Sicherung; Kernel-Update
+- Fedora: Anmeldung am NAS, Voll- und Folgesicherung, Übernahme der Änderungsverfolgung über einen Neustart (es gab noch keine Sicherung), Kernel-Update mit Neubau durch DKMS; RHEL, Rocky und Alma
 - Kernel-Update mit Neubau durch DKMS
 - XFS, ext2 und ext3
-- Secure Boot mit eingetragenem Schlüssel (auf Fedora belegt sind nur Signatur und Ablehnung ohne Schlüssel)
+- Secure Boot mit eingetragenem Schlüssel auf Debian, Ubuntu und Proxmox (auf Fedora belegt: Signatur, Ablehnung ohne Schlüssel, Eintrag und Laden beim Start)
 - Deinstallation auf Debian, Ubuntu, Proxmox und Gentoo
 
 Nicht getestet und nicht geplant: die Wiederherstellung, weder einzelner Dateien noch des ganzen Rechners. Zu viel hängt dabei von Hardware, Startverfahren und Aufbau der Datenträger ab; ein Test hier würde nur einen kleinen Teil der Fälle abdecken. Wer sich auf die Sicherung verlassen will, prüft die Wiederherstellung auf dem eigenen System.
@@ -109,7 +110,7 @@ Nicht getestet und nicht geplant: die Wiederherstellung, weder einzelner Dateien
 Bekannte Auffälligkeiten:
 
 - Bis Release 1.0 lehnte das Modul den zweiten Wechsel in den inkrementellen Modus ab, den der Agent nach jeder Sicherung anfordert, wie Synologys Original. Im Kernel-Log stand dann `device specified is not in active snapshot mode: -22`, im Protokoll des Agenten `Failed to transition`. Das war nur eine Meldung; seit Release 1.0.1 meldet das Modul Erfolg, die Zeilen entfallen (mit Release 1.0.3 belegt).
-- Auf einem Host mit Containern (Proxmox VE) schreibt das Modul `failed to find the dentry in current mount namespace: -2` ins Kernel-Log, im Betrieb vereinzelt, beim Start der Container nach einem Neustart gehäuft (45 Zeilen in fünf Minuten bei zehn Containern). Die Zeile entsteht, wenn ein Dateisystem aus einem anderen Mount-Namensraum auf nur lesend umgehängt wird; der Aufruf geht danach unverändert an den Kernel. Auf die Sicherung des Hosts hatte das keine Auswirkung. Auf Gentoo mit systemd 262 steht die Zeile auch ohne Container einige Male im Kernel-Log, beim Start der ersten Dienste nach dem Laden des Moduls.
+- Auf einem Host mit Containern (Proxmox VE) schreibt das Modul `failed to find the dentry in current mount namespace: -2` ins Kernel-Log, im Betrieb vereinzelt, beim Start der Container nach einem Neustart gehäuft (45 Zeilen in fünf Minuten bei zehn Containern). Die Zeile entsteht, wenn ein Dateisystem aus einem anderen Mount-Namensraum auf nur lesend umgehängt wird; der Aufruf geht danach unverändert an den Kernel. Auf die Sicherung des Hosts hatte das keine Auswirkung. Auf Gentoo mit systemd 262 steht die Zeile auch ohne Container einige Male im Kernel-Log, beim Start der ersten Dienste nach dem Laden des Moduls. Auf Fedora 45 ohne Container steht sie beim Start 16-mal im Kernel-Log (Sekunde 1 bis 6), ohne Folgen.
 
 ## Kompiliertest
 
@@ -178,7 +179,7 @@ Erstinstallation und Aktualisierung laufen auf Debian, Ubuntu und Proxmox gleich
 
 ## Fedora
 
-**Stand:** Bauen, Installieren, Aktualisieren und Entfernen sind auf einer VM mit Fedora 45 Server getestet (Kernel `7.3.11-300.fc45.x86_64`, Secure Boot an, SELinux „enforcing“). **Nicht getestet** sind dort bisher das Laden des Moduls, die Sicherung und ein Neustart: Das Modul lädt mit Secure Boot erst, wenn der Schlüssel eingetragen ist. Aufbau und Gründe stehen in [FORK.md](FORK.md#fedora).
+**Stand:** Bauen, Installieren, Aktualisieren und Entfernen sind auf einer VM mit Fedora 45 Server getestet (Kernel `7.3.11-300.fc45.x86_64`, Secure Boot an, SELinux „enforcing“). Der Eintrag des Schlüssels und der Neustart sind ebenfalls getestet: Das Modul lädt beim Start aus dem Initramfs, der Dienst läuft. **Nicht getestet** sind dort bisher Anmeldung am NAS, Voll- und Folgesicherung, die Änderungsverfolgung über einen Neustart, ein Kernel-Update mit DKMS-Neubau und andere Red-Hat-artige Systeme. Das Modul lädt mit Secure Boot erst, wenn der Schlüssel eingetragen ist. Aufbau und Gründe stehen in [FORK.md](FORK.md#fedora).
 
 Synology bietet für Red-Hat-artige Systeme einen eigenen Installer mit RPM-Paketen an, offiziell für Fedora 38 bis 42. Auf Fedora 45 lehnt `rpm` diese Pakete ab, und das enthaltene Modul unterstützt den Kernel nicht. `build-tools/build-rpm.sh` packt sie mit dem Modul dieses Forks neu. Es entstehen echte RPM-Pakete: Sie stehen in der Paketdatenbank, DKMS baut das Modul bei Kernel-Updates neu, und `dnf remove` entfernt sie wieder.
 
@@ -226,7 +227,7 @@ sudo reboot
 ```
 
 1. `mokutil` fragt nach einem Einmalkennwort; es wird nur für den nächsten Start gebraucht.
-2. Beim Neustart erscheint **an der Konsole des Rechners** (nicht per SSH erreichbar) ein blauer Bildschirm: „Enroll MOK“, „Continue“, „Yes“, Kennwort eingeben, „Reboot“. Ohne Eingabe startet der Rechner nach einigen Sekunden normal weiter; dann beide Befehle wiederholen.
+2. Beim Neustart erscheint **an der Konsole des Rechners** (nicht per SSH erreichbar) ein blauer Bildschirm (MOK-Manager). Dort **innerhalb weniger Sekunden eine beliebige Taste drücken**, sonst startet der Rechner normal weiter. Dann: „Enroll MOK“, „Continue“, „Yes“, Kennwort eingeben, „Reboot“. Wurde keine Taste gedrückt, beide Befehle wiederholen.
 3. Danach muss `lsmod | grep synosnap` das Modul zeigen, und `mokutil --test-key /var/lib/dkms/mok.pub` meldet `is already enrolled`.
 
 Das ist einmal nötig, auch für spätere Kernel und Modulversionen, solange `/var/lib/dkms/mok.key` erhalten bleibt. Wer den Schlüssel einträgt, vertraut damit jedem Modul, das mit ihm signiert ist; die Datei `mok.key` ist nur für root lesbar und soll es bleiben.

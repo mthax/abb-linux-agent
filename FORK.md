@@ -48,7 +48,7 @@ git merge --no-ff --no-commit upstream/master
 
 Neue Fassung des Synology-Installers als Grundlage übernehmen:
 
-1. Installer aus dem Synology-Archiv laden, in einen leeren Ordner außerhalb des Repos entpacken und nur lesen. Prüfsummen beider DEBs notieren.
+1. Installer aus dem Synology-Archiv laden (deb und rpm), in einen leeren Ordner außerhalb des Repos entpacken und nur lesen. Prüfsummen beider DEBs und beider RPMs notieren.
 2. `usr/src/synosnap-<Version>/` mit dem bisherigen Original vergleichen und Synologys Änderungen lesen. Ebenso `install.sh`, `dkms_common.postinst` und die Paketskripte.
 3. Die Quellen unter `build-tools/patches/synosnap/` durch das Original ersetzen. `freeze_super_3.c` bleibt, Synologys `.gitignore` kommt nicht mit.
 4. Jede Änderung aus „Eigene Abweichungen“ einzeln übertragen, nicht blind per `patch`. Danach neue Stellen suchen, die dasselbe Problem haben, z. B. weitere Verwendungen von `ELASTIO_SNAP_PASSTHROUGH`.
@@ -58,25 +58,27 @@ Neue Fassung des Synology-Installers als Grundlage übernehmen:
 ## Versionsnummern
 
 - **Agent:** Nummer von Synology, derzeit `3.2.4-5568`. Der Agent ist bis auf die Datei `DRIVER_INFO` unverändert.
-- **Modul:** `0.12.1206` = Synologys `0.12.12` plus zwei Stellen für die Fassung des Forks (`06`; `01` war Release 1.0, bis Release 1.0.5 je Release eine weiter). Sie steigt nur, wenn sich das Modul ändert: Release 1.1.0 bringt Gentoo und den reproduzierbaren Build und behält `0.12.1206`. Die nächste Fassung auf derselben Basis ist `0.12.1207`, auf einer Basis 0.12.13 wäre es `0.12.1301`.
+- **Modul:** `0.12.1206` = Synologys `0.12.12` plus zwei Stellen für die Fassung des Forks (`06`; `01` war Release 1.0, bis Release 1.0.5 je Release eine weiter). Sie steigt nur, wenn sich das Modul ändert: Release 1.1.0 (Gentoo, reproduzierbarer Build) und Release 1.2.0 (Fedora) behalten `0.12.1206`. Die nächste Fassung auf derselben Basis ist `0.12.1207`, auf einer Basis 0.12.13 wäre es `0.12.1301`.
 - Eine vierte Stelle (`0.12.12.1`) geht nicht: Synologys `install.sh` vergleicht nur drei Felder und hielte das Modul für gleich alt. Dieselbe Nummer wie Synology geht auch nicht, weil dpkg und DKMS den Unterschied dann nicht erkennen.
 - **Folge:** Für `install.sh` ist `0.12.1206` neuer als jedes Original `0.12.x`. Ein späterer Original-Installer ersetzt das Modul also nicht, wohl aber den Agenten. Wer zu Synologys Treiber zurück will, entfernt vorher das Paket `synosnap`.
 
 Die Version steht an mehreren Stellen und wird beim Bauen nicht aus einer Quelle abgeleitet:
 
-- `build-tools/build.sh`: `AGENT_VERSION`, `SYNOSNAP_VERSION`, `ORIG_SYNOSNAP_VERSION` und die Prüfsummen der Originale
+- `build-tools/build.sh`: `AGENT_VERSION`, `SYNOSNAP_VERSION`, `ORIG_SYNOSNAP_VERSION` und die Prüfsummen der Originale (deb)
+- `build-tools/build-rpm.sh`: nur die Prüfsummen der RPM-Originale; die Versionen liest es aus `build.sh` und setzt sie in `variables.sh`, `dkms.conf`, Paketkopf und Paketskripten selbst. Nennt `elastio-snap.h` eine andere Modulversion, bricht es ab.
 - `build-tools/patches/variables.sh`: Dateinamen und Versionen für den Installer
 - `build-tools/patches/synosnap/elastio-snap.h`: `ELASTIO_SNAP_VERSION`, das ist die Version, die `modinfo` zeigt
 - `build-tools/patches/synosnap/dkms.conf`: `PACKAGE_VERSION`; nur der Kompiliertest liest sie hier. `build.sh` übernimmt die Datei nicht, sondern setzt die Version in der `dkms.conf` aus dem Synology-Paket.
-- `DRIVER_INFO` im Agentenpaket: setzt `build.sh`. Ist das Modul nicht geladen, ruft der Agent `dkms install synosnap/<diese Version>` auf und gibt auf, wenn das scheitert.
+- `DRIVER_INFO` im Agentenpaket: setzt `build.sh` bzw. `build-rpm.sh`. Ist das Modul nicht geladen, ruft der Agent `dkms install synosnap/<diese Version>` auf und gibt auf, wenn das scheitert.
 
-Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, ließe Synologys `install.sh` den installierten Agenten stehen, und dort bliebe die alte Version in `DRIVER_INFO`. Seit Release 1.0.1 fängt der Installer das ab: `agent_driver_info.sh` installiert das Agentenpaket bei gleicher Build-Nummer neu, wenn die `DRIVER_INFO` auf dem Rechner eine andere Modulversion nennt. Ein neuerer Agent bleibt unangetastet.
+Bekommt nur das Modul eine neue Fassung, der Agent aber nicht, ließe Synologys `install.sh` den installierten Agenten stehen, und dort bliebe die alte Version in `DRIVER_INFO`. Seit Release 1.0.1 fängt der Installer das ab: `agent_driver_info.sh` installiert das Agentenpaket bei gleicher Build-Nummer neu, wenn die `DRIVER_INFO` auf dem Rechner eine andere Modulversion nennt. Ein neuerer Agent bleibt unangetastet. Für Fedora macht das `patches/rpm/agent_driver_info.sh`.
 
 ## Eigene Abweichungen
 
 - Verwaltungsdateien: `AGENTS.md`, `CLAUDE.md`, `FORK.md`, `TODO.md`, `changelog.md`
 - `ANLEITUNG.md` (neu, 28.12.2026): Schritt-für-Schritt-Anleitung für den Stand dieses Forks
-- `.gitignore`: drei Muster für Entwicklungsumgebung, Synology Drive und macOS ergänzt
+- `.gitignore`: drei Muster für Entwicklungsumgebung, Synology Drive und macOS ergänzt, dazu `*.rpm`
+- `build-tools/build-rpm.sh`, `build-tools/patches/rpm/` (neu, 31.12.2026): Installer für Fedora aus Synologys RPM-Original, siehe [Fedora](#fedora)
 - `build-tools/build.sh`: baut auf 3.2.4-5568 auf und bricht ab, wenn eine der beiden Original-DEBs nicht die hinterlegte SHA-256-Summe hat. Am Agenten ändert es nur die Treiberversion in `DRIVER_INFO`; die Ersetzung der Build-Nummer in den Programmen (Upstream) ist entfallen.
 - `build-tools/build.sh`: ersetzt beim Packen in Synologys `install.sh` die Zeile `packages=(linux-headers-$(uname -r) dkms make)` durch das Einbinden von `kernel_packages.sh`. Steht sie im Original nicht genau einmal, bricht der Build ab.
 - `build-tools/build.sh`: baut reproduzierbar (AB9, 28.12.2026). Fester Zeitstempel `SOURCE_DATE_EPOCH` (21.12.2026 UTC, Tag des Synology-Originals; von außen überschreibbar), `dpkg-deb` immer mit `-Zxz -z6` und einem Thread, Archiv im Installer sortiert, ohne Besitzer und mit festem Zeitstempel, `gzip -n`, feste Rechte für die sieben Dateien im Installer. `makeself` wird nicht mehr benutzt, auch wenn es installiert ist; das Ergebnis hinge sonst vom Baurechner ab. Am Ende gibt das Skript die SHA-256-Summe aus.
@@ -131,6 +133,56 @@ Grenzen und Betrieb:
 - **Secure Boot:** Das Modul lädt nur mit eigener Signatur. Ist Secure Boot aktiv und `mokutil` vorhanden, erzeugt das Synology-Paket einen Schlüssel unter `/opt/synosnap/` und signiert damit. Den Schlüssel trägt man danach einmal von Hand ein (`mokutil --import /opt/synosnap/MOK.der`, Neustart, Bestätigung an der Konsole). Auf Proxmox nicht getestet.
 - **ZFS:** Der Agent sichert ZFS-Pools nicht. Synology nennt für Linux nur ext2, ext3, ext4 und XFS, und das Agentenprogramm 3.2.4 kennt selbst nur diese (siehe README, „Unterstützte Dateisysteme“). Für Daten auf ZFS und für die Volumes der Gäste einen anderen Weg vorsehen.
 - **Alte Proxmox-Versionen**, deren Header nur `pve-headers-<Kernel>` heißen (Proxmox VE 7), werden nicht unterstützt.
+
+## Fedora
+
+Stand 31.12.2026, enthalten ab Release 1.2.0. Die Anleitung steht in der [README](README.md#fedora), hier stehen Aufbau und Gründe.
+
+Getestet auf einer VM mit Fedora 45 Server (Kernel `7.3.11-300.fc45.x86_64`, gcc 16.2, rpm 6.1, dnf5, dkms 3.5.1, Secure Boot an, SELinux „enforcing“, `/` auf XFS über LVM): Bau zweimal bitgleich, Installation, erneute Installation, erzwungene Neuinstallation (`/opt/synosnap/SYNOSNAP_REINSTALL`), Aktualisierung auf eine zum Test erhöhte Modulversion, älterer Installer über neuerem Stand, Entfernen. Danach Schlüssel eingetragen (31.12.2026, MOK-Manager an der Konsole) und neu gestartet: `mokutil --test-key` meldet `is already enrolled`, das Modul 0.12.1206 lädt beim Start aus dem Initramfs, Synologys Initramfs-Skript läuft mit `/` auf XFS über LVM ohne Fehler durch, keine Unit ist fehlgeschlagen, der Dienst läuft, SELinux verweigert nichts, der Agent baut das Initramfs nicht erneut. Im Kernel-Log steht beim Start 16-mal die bekannte, folgenlose Zeile `failed to find the dentry in current mount namespace: -2` (ohne Container). **Nicht getestet:** Anmeldung am NAS, Voll- und Folgesicherung, Änderungsverfolgung über einen Neustart, Kernel-Update mit DKMS-Neubau, RHEL, Rocky, Alma.
+
+### Warum neu gepackte RPMs
+
+Synologys RPM-Installer ist gleich aufgebaut wie der für Debian. Unverändert läuft er auf Fedora 45 nicht: `rpm` lehnt beide Pakete ab, auch mit `--nosignature`, weil sie nur alte Prüfsummen enthalten („keine Prüfsumme“), und das Modul 0.12.12 unterstützt keine Kernel über 6.14. Dateien am Paketsystem vorbei zu kopieren wie auf Gentoo ist hier nicht nötig: Mit echten Paketen übernehmen rpm und DKMS Aktualisierung, Kernel-Updates und Entfernen.
+
+`build-rpm.sh` baut die Pakete mit `rpmbuild` aus einer erzeugten Spec-Datei. `rpm-build` liegt in den Paketquellen von Fedora; `rpmrebuild` wäre ein zusätzliches Werkzeug, dessen Zwischenschritte sich schlechter prüfen lassen. Ablauf:
+
+1. Original entpacken, ohne seinen Kopf auszuführen, und beide RPMs per SHA-256 prüfen. Die Versionen kommen aus `build.sh`.
+2. Dateien mit `rpm2cpio` auspacken. Name, Abhängigkeiten, Paketskripte, Dateiliste und Rechte liest das Skript aus dem Kopf des Originals und schreibt sie in die Spec-Datei. Fedoras Nachbearbeitung (Strippen, Debug-Pakete, Build-ID-Links) ist abgeschaltet.
+3. Im Modulpaket die Quellen aus `build-tools/patches/synosnap/` einsetzen (dieselbe Liste wie in `build.sh`) und die Modulversion in Paketkopf, `dkms.conf` und den beiden Skriptzeilen mit `dkms` setzen.
+4. Im Agentenpaket nur die Modulversion in `DRIVER_INFO` ändern.
+5. Die fertigen Pakete mit den Originalen vergleichen: Abhängigkeiten und Skripte, dazu alle Dateien mit Rechten, Besitzer und Prüfsumme. Weicht mehr ab als vorgesehen, bricht der Bau ab. `verify_build.sh` kennt nur den deb-Installer.
+6. `install.run` schreiben, reproduzierbar wie bei `build.sh`. Bitgleich ist das Ergebnis nur mit gleichen Fassungen von `rpm` und `zstd`, also auf demselben Stand von Fedora.
+
+### Änderungen gegenüber Synologys RPM-Installer
+
+| Änderung | Grund |
+|---|---|
+| Modulquellen, Modulversion, `DRIVER_INFO` | wie beim deb-Installer |
+| `dkms.conf`: `PRE_INSTALL="dkms_pre_install"` entfernt | siehe „Signatur“ |
+| `install.sh`: `rpm` mit `--nosignature` aufgerufen (drei Stellen) | `rpm` ab Version 6 installiert keine unsignierten Pakete (`%_pkgverify_level all`). Die Pakete sind auf dem eigenen Rechner gebaut und haben keine Signatur. Die Prüfsummen kontrolliert `rpm` weiterhin, die Einstellung des Systems bleibt unverändert |
+| `install.sh`: bindet `agent_driver_info.sh` ein | Gegenstück zum deb-Installer; greift nur, wenn das Modul dieses Installers installiert ist |
+| letzter Schritt `secure_boot_hint.sh` | Synologys Installer meldet Erfolg, auch wenn der Kernel das Modul ablehnt |
+| `synosnap-0.10.19.rpm` und `OLD_DATTOBD_*` weggelassen | Synologys unveränderter Treiber für RHEL 6; hier weder gebaut noch geprüft. `install.sh` bricht auf RHEL 6 dann selbst mit einer Meldung ab |
+| Packager im Paketkopf | Es ist nicht mehr Synologys Paket |
+
+Nicht nötig waren auf Fedora: eine eigene Paketliste (`kernel-devel-$(uname -r)` stimmt dort) und der Eingriff in den DKMS-Autoinstall (das RPM entfernt ihn nicht). Synologys Versionsvergleich über `yum list installed` funktioniert mit dnf5, wenn auch zufällig: dnf5 hält „installed“ für einen Paketnamen und meldet dazu „Keine Übereinstimmungen“, listet das gesuchte Paket aber richtig auf.
+
+### Signatur und Secure Boot
+
+Mit Secure Boot lädt der Kernel nur Module, deren Schlüssel er kennt. Zwei Stellen könnten signieren: DKMS signiert auf Fedora beim Bau mit `/var/lib/dkms/mok.key` (legt es beim ersten Bau an), und Synologys `dkms_pre_install` hängte bei aktivem Secure Boot eine zweite Signatur mit einem eigenen Schlüssel unter `/opt/synosnap` an. Der Kernel prüft nur die äußere. Es bleibt deshalb bei der von DKMS: ein Schlüssel für alle DKMS-Module, und er überlebt eine Deinstallation des Agenten. Das Skript `dkms_pre_install` liegt weiter im Paket, wird aber nicht aufgerufen.
+
+Eingetragen wird der Schlüssel von Hand (README); der Installer trägt nichts ein, sondern nennt nur die Schritte. Der Ablauf ist auf Fedora 45 belegt: `mokutil --import`, Neustart, im MOK-Manager innerhalb weniger Sekunden eine Taste, dann „Enroll MOK“, „Continue“, „Yes“, Kennwort, „Reboot“; danach lädt das Modul. Auf Debian und Proxmox bleibt es bei Synologys Ablauf ([Proxmox](#proxmox), „Secure Boot“).
+
+### Kernel-Updates und Initramfs
+
+- `kernel-install` ruft `40-dkms.install` vor `50-dracut.install` auf: Erst wird das Modul gebaut, dann entsteht das Initramfs damit. `dkms.service` holt einen fehlenden Bau beim Start nach.
+- Synologys dracut-Modul `90synosnap` lädt das Modul im Initramfs, sperrt das Gerät von `/` kurz gegen Schreiben, hängt es nur lesend ein und übernimmt die Änderungsverfolgung. Es liegt nachweislich im Initramfs; ob es mit XFS auf LVM durchläuft, zeigt erst der Neustart mit geladenem Modul. Davor einen Snapshot der VM anlegen.
+- DKMS erneuert auf Fedora nach jeder Installation selbst alle Initramfs (`post_transaction` in `/etc/dkms/framework.conf`). Synologys Sicherungskopie `*.old-syno` entsteht erst danach und enthält das Modul schon.
+- Ist das Modul beim Start des Dienstes nicht geladen, ruft der Agent `dkms install` auf, und auch das erneuert das Initramfs. Wird der Dienst dabei gestoppt, bleibt ein Ordner `/var/tmp/dracut.*` liegen; das Initramfs selbst ersetzt dracut erst am Ende in einem Schritt.
+
+### Nachgebaute Kernelstrukturen
+
+Am laufenden Fedora-Kernel mit `pahole` geprüft (Typinformationen des Kernels gegen die Debug-Daten des gebauten Moduls): Von den nachgebauten Strukturen benutzt das Modul auf Kerneln ab 6.8 nur `mnt_namespace.mounts` (Versatz 328), `mount.mnt_node` (64) und `mount.mnt` (32); alle drei liegen im Kernel an derselben Stelle. Weiter hinten weichen beide Strukturen ab (z. B. `mnt_ns` 240 statt 232, `user_ns` 344 statt 352); diese Felder liest das Modul auf solchen Kerneln nicht. Das ist bei jeder Änderung an `main.c` und jeder neuen Kernelserie zu beachten. Erkannt werden dieselben 57 Kernel-Merkmale wie für `7.3.11-1-pve`.
 
 ## Gentoo
 
@@ -197,5 +249,6 @@ Was der Haken nicht abdeckt: einen von Hand nach `/boot` kopierten Kernel, ein `
 - `.gitlab-ci.yml` baut das Modul für jeden Kernel aus den Listen `KERNEL`: bei Änderungen an `build-tools/patches/synosnap/` oder der CI-Datei selbst, dazu jederzeit von Hand oder per Zeitplan.
 - Bestanden ist der Test, wenn `synosnap.ko` entsteht und `modinfo` als `vermagic` den Zielkernel nennt. Das Bau-Log hängt als Artefakt am Job.
 - Die Images sind mit Digest gebunden und werden von Hand angehoben.
+- Der Fedora-Job holt `kernel-core` und `kernel-devel` von Fedoras Bauserver Koji, weil die Paketquellen nur den neuesten Kernel behalten. Die Pakete sind dort unsigniert und deshalb per SHA-256 gebunden: Wer den Kernel wechselt, vergleicht sie vorher mit den signierten Paketen aus dem Repository (`rpm -qp --qf '%{SHA256HEADER} %{PAYLOADSHA256}\n'`) und trägt die neuen Summen in beiden Dateien ein.
 - `.github/workflows/kompiliertest.yml` ist derselbe Test für den GitHub-Spiegel: gleiche Kernel, Images, Prüfsumme und Bauschritte, auf GitHubs Rechnern. Er läuft bei Änderungen am Modul oder am Workflow auf `main`, bei Pull Requests und von Hand; einen Zeitplan hat er nicht. Das Bau-Log steht im letzten Schritt des Laufs. Die Checkout-Action ist an einen Commit gebunden (v7.0.1).
 - Beide Dateien gleich halten: Kernel, Images und Bauschritte bei jeder Änderung in beiden nachziehen. GitLab führt den GitHub-Workflow nicht aus und umgekehrt.
