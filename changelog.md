@@ -1,5 +1,6 @@
 # 2026-12-31
 
+- `README.md`: vermerkt, dass der Fehler im `fuse-xfs` des NAS am 31.12.2026 per Support-Ticket bei Synology gemeldet wurde (Auftrag Manuel); `TODO.md` (AB32) nachgezogen.
 - `README.md`, Abschnitt „Tested“ vereinfacht (Auftrag Manuel): eine Übersicht je System mit ✓/✗/– statt Fließtext und langer Tabelle; die Einzeltests stehen unverändert in einem aufklappbaren Block darunter. Die Liste „Not yet tested“ ist in der Übersicht aufgegangen.
 - `README.md`: Hinweis auf den Synology-Fehler (XFS mit `exchange`, `parent` oder `metadir` scheitert bei 100 %) ganz oben eingefügt (Auftrag Manuel: prominent, es ist kein Fehler dieses Forks); derselbe Hinweis steht oben in den Release-Notizen von 1.2.0.
 - AB32 eingegrenzt: Das `fuse-xfs` des NAS stürzt bei XFS mit den Merkmalen `exchange`, `parent` oder `metadir` ab, auch mit Active Backup 3.2.4-25568; ohne sie liest es das Dateisystem. `README.md` (Abschnitt „Supported file systems“, Gentoo, Fedora) und `TODO.md` nachgezogen.
