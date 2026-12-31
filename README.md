@@ -7,6 +7,9 @@
 
 **Synology Active Backup for Business Agent for Proxmox, Fedora, Gentoo and newer Linux kernels.**
 
+> **Known Synology bug: backups of current XFS fail at 100 %.**
+> Active Backup for Business on the NAS (reproduced with 3.2.3-25557 and 3.2.4-25568) cannot read XFS file systems that have the features `exchange`, `parent` or `metadir`. Its `fuse-xfs` reports `Superblock has unknown incompatible features` and crashes, and the NAS marks the finished backup as failed. Fedora 45 and current Gentoo create XFS with these features by default. This is a fault in Synology's NAS package, not in this fork, the agent or the kernel module, and it cannot be fixed here. ext4 and XFS without these features are not affected. Check with `xfs_db -r -c version <device>`; details under [Supported file systems](#supported-file-systems).
+
 This fork of [Peppershade/abb-linux-agent](https://github.com/Peppershade/abb-linux-agent) was created to make the agent installable on **Proxmox VE and Proxmox Backup Server**. Synology's installer aborts there because the kernel headers have different names on Proxmox, and Synology's kernel module does not support kernels above 6.14. Since release 1.1.0 there is also a path for **Gentoo**, where Synology's installer does not run at all for lack of `dpkg`; it is still work in progress. Release 1.2.0 adds **Fedora**, with repackaged RPM packages.
 
 The agent backs up a Linux machine to a Synology NAS at block level. To do so, it builds the kernel module `synosnap` on the machine via DKMS. This repository contains the modified module sources, one build script each for Debian and Fedora that repackages Synology's original installer with them, and for Gentoo an installation script that works without `dpkg` and DKMS.
@@ -19,7 +22,7 @@ The rest of the documentation (`FORK.md`, `ANLEITUNG.md`, `changelog.md`, `TODO.
 | Backed up | ext2, ext3, ext4 and XFS, also on LVM. **Not ZFS, not Btrfs**; on Proxmox this means the host system, not the guests ([details](#supported-file-systems)) |
 | Status | Release 1.2.0: Synology agent 3.2.4-5568 of 2026-12-21 with unmodified programs, kernel module `synosnap` 0.12.1206 |
 | New in 1.2.0 | Fedora with its own build script for Synology's RPM installer, a module signed by DKMS and a notice when Secure Boot is on; compile test against a Fedora kernel. The kernel module is unchanged from 1.0.5 |
-| Tested | Installation, full and incremental backup on Proxmox VE 9, Proxmox Backup Server 4 and Ubuntu 26.04, reboot on both Proxmox systems. On Gentoo so far only installation, loading the module, starting the service and one kernel rebuild with reboot, no backup yet. On Fedora 45 with Secure Boot: installation, update, removal, key enrollment and boot with the module from the initramfs, but no login and no backup yet. Restore has not been tested anywhere ([details](#tested)) |
+| Tested | Installation, full and incremental backup on Proxmox VE 9, Proxmox Backup Server 4 and Ubuntu 26.04, reboot on both Proxmox systems. On Gentoo so far only installation, loading the module, starting the service, one kernel rebuild with reboot and login to the NAS, no backup yet. On Fedora 45 with Secure Boot: installation, update, removal, key enrollment, boot with the module from the initramfs and login to the NAS, but no backup yet. Restore has not been tested anywhere ([details](#tested)) |
 
 ## Quick start
 
@@ -61,6 +64,7 @@ Which file systems are backed up is determined by Synology's agent. This fork ch
 
 - The agent program 3.2.4 itself knows no other file systems; apart from these it only recognizes LVM, swap and VFAT.
 - Volumes on LVM are backed up even though Synology's device list does not mention them (confirmed in our own operation with ext4 on LVM).
+- **XFS with the features `exchange` or `parent` cannot be backed up at present.** The backup transfers all data and then fails at 100 %: at the end the NAS opens the backed-up file system with its own `fuse-xfs`, which reports `Superblock has unknown incompatible features` and crashes. Reproduced with Active Backup for Business 3.2.3-25557 and 3.2.4-25568 on the NAS, using test file systems from xfsprogs 7.3: without `exchange` and `parent` (`mkfs.xfs -m metadir=0 -i exchange=0 -n parent=0`) `fuse-xfs` works, also with `nrext64` and `bigtime`; with `exchange` it crashes. `xfs_db -r -c version <device>` shows the features (`EXCHANGE`, `PARENT`, `METADIR`). They cannot be removed from an existing file system. This is a fault in Synology's NAS package, not in the agent or the module; Fedora 45 and current Gentoo create XFS with these features by default.
 - On Proxmox, therefore, only the system on ext4 or XFS is covered. Plan a different method for ZFS pools and for guest volumes on LVM-thin.
 
 ## Tested
@@ -100,8 +104,8 @@ Not yet tested:
 - Reboot on Ubuntu (confirmed on Proxmox, see table)
 - Unmounting and mounting a backed-up volume during operation
 - Targeted write load during the backup (only normal operation of the machines is confirmed)
-- Gentoo: installation, loading the module and starting the service work on kernel `7.4.0-gentoo` ([Gentoo](#gentoo)), also after a kernel rebuild with `make install` and a reboot; login, backup and a reboot with change tracking active are not tested there
-- Fedora: login to the NAS, full and subsequent backup, carrying the change tracking over a reboot (there has been no backup yet), kernel update with a rebuild by DKMS; RHEL, Rocky and Alma
+- Gentoo: installation, loading the module and starting the service work on kernel `7.4.0-gentoo` ([Gentoo](#gentoo)), also after a kernel rebuild with `make install` and a reboot; login to the NAS works (`abb-cli -s` reports `Idle`). The full backup fails at 100 % because the NAS cannot read the VM's XFS ([Supported file systems](#supported-file-systems)); so far only ext4 has been backed up successfully with this fork. A reboot with change tracking active is not tested there
+- Fedora: a successful backup (on the test VM it fails at 100 % because of its XFS features, see [Supported file systems](#supported-file-systems)), subsequent backup, carrying the change tracking over a reboot (there has been no backup yet), kernel update with a rebuild by DKMS; RHEL, Rocky and Alma
 - Kernel update with a rebuild by DKMS
 - XFS, ext2 and ext3
 - Secure Boot with an enrolled key on Debian, Ubuntu and Proxmox (confirmed on Fedora: signature, rejection without the key, enrollment and loading at boot)
@@ -181,7 +185,7 @@ First installation and update work the same way on Debian, Ubuntu and Proxmox, w
 
 ## Fedora
 
-**Status:** Building, installing, updating and removing are tested on a VM with Fedora 45 Server (kernel `7.3.11-300.fc45.x86_64`, Secure Boot on, SELinux "enforcing"). Enrolling the key and the reboot are tested as well: the module loads from the initramfs at boot, the service is running. **Not tested** there so far are login to the NAS, full and subsequent backup, change tracking across a reboot, a kernel update with a DKMS rebuild and other Red Hat-like systems. With Secure Boot, the module only loads once the key is enrolled. Design and rationale are described in [FORK.md](FORK.md#fedora).
+**Status:** Building, installing, updating and removing are tested on a VM with Fedora 45 Server (kernel `7.3.11-300.fc45.x86_64`, Secure Boot on, SELinux "enforcing"). Enrolling the key and the reboot are tested as well: the module loads from the initramfs at boot, the service is running. Login to the NAS works (`abb-cli -s` reports `Idle`). **Not tested** there so far are full and subsequent backup, change tracking across a reboot, a kernel update with a DKMS rebuild and other Red Hat-like systems. With Secure Boot, the module only loads once the key is enrolled. Design and rationale are described in [FORK.md](FORK.md#fedora).
 
 Synology offers a separate installer with RPM packages for Red Hat-like systems, officially for Fedora 38 to 42. On Fedora 45, `rpm` rejects these packages, and the included module does not support the kernel. `build-tools/build-rpm.sh` repackages them with this fork's module. The result is real RPM packages: they are listed in the package database, DKMS rebuilds the module on kernel updates, and `dnf remove` removes them again.
 
@@ -267,7 +271,7 @@ sudo rmdir /opt/Synology
 
 ## Gentoo
 
-**Status: work in progress.** On a Gentoo VM with a self-built kernel `7.4.0-gentoo`, building and loading the module, the installation and starting the agent service work. The hook for kernel updates has been tested there by invoking it by hand; with a real `make install` it rebuilds the module for a newly built kernel and leaves it in place if the kernel is unchanged, and after the reboot into the new kernel it is loaded. Login to the NAS, backup and a reboot with change tracking active have not been tested yet. Design and rationale are described in [FORK.md](FORK.md#gentoo).
+**Status: work in progress.** On a Gentoo VM with a self-built kernel `7.4.0-gentoo`, building and loading the module, the installation and starting the agent service work. The hook for kernel updates has been tested there by invoking it by hand; with a real `make install` it rebuilds the module for a newly built kernel and leaves it in place if the kernel is unchanged, and after the reboot into the new kernel it is loaded. Login to the NAS works. Backup and a reboot with change tracking active have not been tested yet. Design and rationale are described in [FORK.md](FORK.md#gentoo).
 
 The quick start above does not apply to Gentoo: there is no `dpkg` there, and therefore no `install.run` either. Instead, `build-tools/install-gentoo.sh` installs directly from Synology's original, without DKMS.
 
