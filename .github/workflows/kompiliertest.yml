@@ -47,6 +47,9 @@ jobs:
           - kernel: 7.0.0-56-generic
             system: ubuntu
             image: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          - kernel: 7.3.11-300.fc45.x86_64
+            system: fedora
+            image: fedora:45@sha256:a7d72ba2745b100a3351087472e5ee7b2450af7cf331e7673007e3817612839c
     container:
       image: ${{ matrix.image }}
     defaults:
@@ -81,6 +84,7 @@ jobs:
           mkdir /tmp/kernel
           cd /tmp/kernel
           apt-get download "proxmox-kernel-$KERNEL-signed"
+          dpkg-deb --fsys-tarfile /tmp/kernel/*.deb | tar -x -C / ./boot
 
       - name: Header und Kernelpaket holen (Ubuntu)
         if: matrix.system == 'ubuntu'
@@ -90,12 +94,34 @@ jobs:
           mkdir /tmp/kernel
           cd /tmp/kernel
           apt-get download "linux-modules-$KERNEL"
+          dpkg-deb --fsys-tarfile /tmp/kernel/*.deb | tar -x -C / ./boot
+
+      - name: Header und Kernelpaket holen (Fedora)
+        if: matrix.system == 'fedora'
+        env:
+          # Pakete von Fedoras Bauserver Koji, weil die Paketquellen nur den neuesten Kernel behalten. Sie sind dort
+          # unsigniert; am 31.12.2026 mit den signierten Paketen aus dem Repository "updates" verglichen (Kopf und Inhalt
+          # gleich). Mit dem Kernel auch die Prüfsummen ändern.
+          KERNEL_CORE_SHA256: 635757504553d471267c27826bd0b5e23ab46167ddef2a8b672a477f063a9007
+          KERNEL_DEVEL_SHA256: e74472551b0777ba05be0d895431cad2d925dfa1ce570098baf772ee1df13829
+        run: |
+          VERSION_RELEASE="${KERNEL%.x86_64}"
+          URL="https://kojipkgs.fedoraproject.org/packages/kernel/${VERSION_RELEASE%-*}/${VERSION_RELEASE#*-}/x86_64"
+          mkdir /tmp/kernel
+          curl -fsSL --remote-name-all --output-dir /tmp/kernel "$URL/kernel-core-$KERNEL.rpm" "$URL/kernel-devel-$KERNEL.rpm"
+          echo "$KERNEL_CORE_SHA256  /tmp/kernel/kernel-core-$KERNEL.rpm" | sha256sum -c -
+          echo "$KERNEL_DEVEL_SHA256  /tmp/kernel/kernel-devel-$KERNEL.rpm" | sha256sum -c -
+          # util-linux-core bringt mount mit; dessen Version bestimmt, welchen Codeweg genconfig.sh wählt.
+          dnf install -y --setopt=install_weak_deps=False dkms cpio util-linux-core "/tmp/kernel/kernel-devel-$KERNEL.rpm"
+          (cd /tmp/kernel && rpm2cpio "kernel-core-$KERNEL.rpm" | cpio -idm --quiet "*/$KERNEL/System.map" "*/$KERNEL/config")
+          cp "$(find /tmp/kernel -name System.map)" "/boot/System.map-$KERNEL"
+          cp "$(find /tmp/kernel -name config)" "/boot/config-$KERNEL"
 
       - name: Modul bauen
         run: |
-          # Nur /boot auspacken statt den Kernel zu installieren (spart initramfs und Bootloader). Ohne System.map des
-          # Zielkernels versucht genconfig.sh, ein Debug-Paket zu laden, und bricht ab, wenn das scheitert.
-          dpkg-deb --fsys-tarfile /tmp/kernel/*.deb | tar -x -C / ./boot
+          # Die Schritte oben legen System.map und config nach /boot, statt den Kernel zu installieren (spart initramfs
+          # und Bootloader). Ohne System.map des Zielkernels versucht genconfig.sh, ein Debug-Paket zu laden, und bricht
+          # ab, wenn das scheitert.
           grep ' blk_mq_submit_bio$' "/boot/System.map-$KERNEL"
           # Wie auf den Zielrechnern: DKMS ruft genconfig.sh und danach make auf.
           VERSION=$(sed -n 's/^PACKAGE_VERSION="\(.*\)"$/\1/p' build-tools/patches/synosnap/dkms.conf)
