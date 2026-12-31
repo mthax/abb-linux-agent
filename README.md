@@ -22,7 +22,7 @@ The rest of the documentation (`FORK.md`, `ANLEITUNG.md`, `changelog.md`, `TODO.
 | Backed up | ext2, ext3, ext4 and XFS, also on LVM. **Not ZFS, not Btrfs**; on Proxmox this means the host system, not the guests ([details](#supported-file-systems)) |
 | Status | Release 1.2.0: Synology agent 3.2.4-5568 of 2026-12-21 with unmodified programs, kernel module `synosnap` 0.12.1206 |
 | New in 1.2.0 | Fedora with its own build script for Synology's RPM installer, a module signed by DKMS and a notice when Secure Boot is on; compile test against a Fedora kernel. The kernel module is unchanged from 1.0.5 |
-| Tested | Installation, full and incremental backup on Proxmox VE 9, Proxmox Backup Server 4 and Ubuntu 26.04, reboot on both Proxmox systems. On Gentoo so far only installation, loading the module, starting the service, one kernel rebuild with reboot and login to the NAS, no backup yet. On Fedora 45 with Secure Boot: installation, update, removal, key enrollment, boot with the module from the initramfs and login to the NAS, but no backup yet. Restore has not been tested anywhere ([details](#tested)) |
+| Tested | Full and incremental backup on Proxmox VE 9, Proxmox Backup Server 4 and Ubuntu 26.04 (ext4). On Gentoo and Fedora 45 installation, module and login work; the backup fails there because of the Synology bug above ([overview](#tested)). Restore has not been tested anywhere |
 
 ## Quick start
 
@@ -69,9 +69,34 @@ Which file systems are backed up is determined by Synology's agent. This fork ch
 
 ## Tested
 
-As of 2026-12-31, with release 1.0 unless stated otherwise. In the module, releases 1.0.1 to 1.0.5 only change the response to a duplicate `IOCTL_TRANSITION_INC`, error paths (accounting after a read error, releasing a lock, cleaning up a memory area) and the download of the debug package in `genconfig.sh`. Of these, release 1.0.3 (Proxmox Backup Server 4) and the state of release 1.0.5 (Proxmox VE 9) are confirmed in operation, see the table; the changed error paths themselves have only been checked in the source code, the download of the debug package only with mocks. Release 1.1.0 does not change the module (still 0.12.1206); new there are the reproducible build, which was used for the tests on Proxmox VE 9, and the path for [Gentoo](#gentoo). Release 1.2.0 does not change the module either; new is the path for [Fedora](#fedora).
+As of 2026-12-31, module `synosnap` 0.12.1206. ✓ confirmed, ✗ fails, – not tested.
+
+| | Proxmox VE 9 | Proxmox Backup Server 4 | Ubuntu 26.04 | Gentoo | Fedora 45 |
+|---|:-:|:-:|:-:|:-:|:-:|
+| Kernel | `7.3.11-1-pve` | `7.3.9-1-pve` | `7.0.0-56-generic` | `7.4.0-gentoo` | `7.3.11-300.fc45` |
+| Root file system | ext4 on LVM | ext4 on LVM | ext4 on LVM | XFS | XFS on LVM |
+| Installation, module builds and loads | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Login to the NAS | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Full backup | ✓ | ✓ | ✓ | ✗ ¹ | ✗ ¹ |
+| Incremental backup | ✓ | ✓ | ✓ | – | – |
+| Reboot, module loads again | ✓ | ✓ | – | ✓ | ✓ |
+| Change tracking survives the reboot | ✓ | ✓ | – | – | – |
+| Module rebuilt for a new kernel | – | – | – | ✓ | – |
+| Secure Boot with enrolled key | – | – | – | – | ✓ |
+| Removal | – | – | – | – | ✓ |
+
+¹ Not a fault of this fork: the NAS cannot read XFS created by a current `mkfs.xfs`, see [Supported file systems](#supported-file-systems). All data is transferred, then the NAS marks the backup as failed.
+
+Also not tested: ext2, ext3 and XFS without the new features; RHEL, Rocky and Alma; unmounting and mounting a backed-up volume during operation; targeted write load during a backup.
+
+Restore is not tested and not planned, neither of individual files nor of the whole machine. Too much of it depends on hardware, boot method and disk layout; a test here would cover only a small part of the cases. Anyone who wants to rely on the backup should verify the restore on their own system.
 
 **Test it yourself before using it in production:** first install it on a machine that can be rolled back (snapshot or backup), run a backup there and verify a restore.
+
+<details>
+<summary>Individual tests and results</summary>
+
+As of 2026-12-31, with release 1.0 unless stated otherwise. In the module, releases 1.0.1 to 1.0.5 only change the response to a duplicate `IOCTL_TRANSITION_INC`, error paths (accounting after a read error, releasing a lock, cleaning up a memory area) and the download of the debug package in `genconfig.sh`. Of these, release 1.0.3 (Proxmox Backup Server 4) and the state of release 1.0.5 (Proxmox VE 9) are confirmed in operation, see the table; the changed error paths themselves have only been checked in the source code, the download of the debug package only with mocks. Release 1.1.0 does not change the module (still 0.12.1206); new there are the reproducible build, which was used for the tests on Proxmox VE 9, and the path for [Gentoo](#gentoo). Release 1.2.0 does not change the module either; new is the path for [Fedora](#fedora).
 
 | What | Where | Result |
 |---|---|---|
@@ -99,19 +124,7 @@ As of 2026-12-31, with release 1.0 unless stated otherwise. In the module, relea
 | Enrolling the key, reboot with the module | same Fedora VM, module 0.12.1206, `/` on XFS on top of LVM, agent not logged in | `mokutil --test-key` reports `is already enrolled`; the module loads from the initramfs at boot, and Synology's initramfs script completes without errors with `/` on XFS on top of LVM (in the kernel log `root block device`, `lvm vgchange`, `mounting … as xfs`). The system is `running`, no unit has failed (`systemd-modules-load` active), the agent's service is running, `/` is mounted `rw` as normal, SELinux denied nothing, and the agent did not rebuild the initramfs again. `abb-cli -s` reports "No connection found" |
 | Removal with `dnf remove` | same Fedora VM, module not loaded | Packages, DKMS module, SELinux module, service and the part in the initramfs are gone; only empty directories and the DKMS key remain |
 
-Not yet tested:
-
-- Reboot on Ubuntu (confirmed on Proxmox, see table)
-- Unmounting and mounting a backed-up volume during operation
-- Targeted write load during the backup (only normal operation of the machines is confirmed)
-- Gentoo: installation, loading the module and starting the service work on kernel `7.4.0-gentoo` ([Gentoo](#gentoo)), also after a kernel rebuild with `make install` and a reboot; login to the NAS works (`abb-cli -s` reports `Idle`). The full backup fails at 100 % because the NAS cannot read the VM's XFS ([Supported file systems](#supported-file-systems)); so far only ext4 has been backed up successfully with this fork. A reboot with change tracking active is not tested there
-- Fedora: a successful backup (on the test VM it fails at 100 % because of its XFS features, see [Supported file systems](#supported-file-systems)), subsequent backup, carrying the change tracking over a reboot (there has been no backup yet), kernel update with a rebuild by DKMS; RHEL, Rocky and Alma
-- Kernel update with a rebuild by DKMS
-- XFS, ext2 and ext3
-- Secure Boot with an enrolled key on Debian, Ubuntu and Proxmox (confirmed on Fedora: signature, rejection without the key, enrollment and loading at boot)
-- Uninstallation on Debian, Ubuntu, Proxmox and Gentoo
-
-Not tested and not planned: restore, neither of individual files nor of the whole machine. Too much of it depends on hardware, boot method and disk layout; a test here would cover only a small part of the cases. Anyone who wants to rely on the backup should verify the restore on their own system.
+</details>
 
 Known peculiarities:
 

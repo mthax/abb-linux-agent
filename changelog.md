@@ -1,5 +1,6 @@
 # 2026-12-31
 
+- `README.md`, Abschnitt „Tested“ vereinfacht (Auftrag Manuel): eine Übersicht je System mit ✓/✗/– statt Fließtext und langer Tabelle; die Einzeltests stehen unverändert in einem aufklappbaren Block darunter. Die Liste „Not yet tested“ ist in der Übersicht aufgegangen.
 - `README.md`: Hinweis auf den Synology-Fehler (XFS mit `exchange`, `parent` oder `metadir` scheitert bei 100 %) ganz oben eingefügt (Auftrag Manuel: prominent, es ist kein Fehler dieses Forks); derselbe Hinweis steht oben in den Release-Notizen von 1.2.0.
 - AB32 eingegrenzt: Das `fuse-xfs` des NAS stürzt bei XFS mit den Merkmalen `exchange`, `parent` oder `metadir` ab, auch mit Active Backup 3.2.4-25568; ohne sie liest es das Dateisystem. `README.md` (Abschnitt „Supported file systems“, Gentoo, Fedora) und `TODO.md` nachgezogen.
 - Befund AB32 (`TODO.md`): Die erste Vollsicherung auf Gentoo scheitert beim Abschluss auf dem NAS, dessen `fuse-xfs` beim Öffnen des gesicherten XFS (xfsprogs 7.3) abstürzt. Kein Fehler des Moduls; `README.md` um den Hinweis ergänzt.
