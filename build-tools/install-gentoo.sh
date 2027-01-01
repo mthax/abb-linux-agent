@@ -38,6 +38,7 @@ SHUTDOWN_HOOK="/usr/lib/systemd/system-shutdown/synosnap.shutdown"
 SELF_COPY="$SNAP_DIR/install-gentoo.sh"
 STATE="$SNAP_DIR/gentoo.conf"
 KERNEL_HOOK="/etc/kernel/install.d/95-synosnap.install"
+REVDEP_MASK="/etc/revdep-rebuild/60-synology-active-backup"
 RUNNING="$(uname -r)"
 # Kennung des Kernels, für den das Modul gebaut ist. Auf Gentoo wird ein Kernel oft unter gleicher Versionsnummer neu
 # gebaut; dann ändern sich die Adressen aus der System.map, die das Modul fest einkompiliert, und das alte Modul liefe
@@ -136,7 +137,7 @@ uninstall() {
 		[ -e "$m/snapshot_data/.synosnap.raw" ] && rm -rf "$m/snapshot_data"
 	done
 	rm -rf "$SNAP_DIR" /etc/synosnap /usr/lib/synosnap /usr/src/synosnap-*
-	rm -f /bin/sbdctl /etc/modules-load.d/synosnap.conf "$MODPROBE_CONF" "$SHUTDOWN_HOOK" "$KERNEL_HOOK"
+	rm -f /bin/sbdctl /etc/modules-load.d/synosnap.conf "$MODPROBE_CONF" "$SHUTDOWN_HOOK" "$KERNEL_HOOK" "$REVDEP_MASK"
 	for d in /lib/modules/*/extra; do
 		rm -f "$d/synosnap.ko" "$d/synosnap.built-for"
 		rmdir "$d" 2>/dev/null || true
@@ -301,6 +302,10 @@ rm -rf "$AGENT_DIR/bin" "$AGENT_DIR/lib"
 mkdir -p "$AGENT_DIR"
 cp -a "$AGENT_DATA$AGENT_DIR/." "$AGENT_DIR/"
 install -m 0700 "$AGENT_DATA/bin/abb-cli" /bin/abb-cli
+# abb-cli findet seine Bibliotheken über den eingebauten RPATH unter $AGENT_DIR/lib. revdep-rebuild (gentoolkit) wertet
+# den RPATH nicht aus und meldet die Datei sonst als "Broken orphaned files". Die Maske nimmt nur diese eine Datei aus.
+mkdir -p "$(dirname "$REVDEP_MASK")"
+echo 'SEARCH_DIRS_MASK="/bin/abb-cli /usr/bin/abb-cli"' > "$REVDEP_MASK"
 install -D -m 0644 "$AGENT_DATA/etc/systemd/system/$SERVICE.service" "/etc/systemd/system/$SERVICE.service"
 # Der Agent liest hier, welche Modulversion er erwartet (wie in build.sh).
 sed -i "s/\"version\": \"${ORIG_SYNOSNAP_VERSION}\"/\"version\": \"${SYNOSNAP_VERSION}\"/" "$AGENT_DIR/data/DRIVER_INFO"
