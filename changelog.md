@@ -1,3 +1,7 @@
+# 2027-01-02
+
+- Gentoo: `install-gentoo.sh` legt `/etc/revdep-rebuild/60-synology-active-backup` an (und `--uninstall` entfernt sie). Anlass: `revdep-rebuild` meldete `/usr/bin/abb-cli` als „Broken orphaned files“, weil es den RPATH des Programms nicht auswertet; es fehlt keine Bibliothek. Wirkung der Maske auf einer Gentoo-VM per Umgebungsvariable und mit der von Hand angelegten Datei belegt, das Anlegen durch das Skript nicht getestet. `README.md` (Limitations on Gentoo) und `FORK.md` nachgezogen.
+
 # 2026-12-31
 
 - `README.md`: vermerkt, dass der Fehler im `fuse-xfs` des NAS am 31.12.2026 per Support-Ticket bei Synology gemeldet wurde (Auftrag Manuel); `TODO.md` (AB32) nachgezogen.
