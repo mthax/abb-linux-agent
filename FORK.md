@@ -216,8 +216,11 @@ Was auf dem Rechner landet:
 | `/bin/sbdctl`, `/usr/lib/synosnap/libsynosnap.so*`, `/opt/synosnap/` | Synology | Werkzeug und Bibliothek zum Modul |
 | `/usr/lib/systemd/system-shutdown/synosnap.shutdown` | Synology | hängt `/` beim Herunterfahren nur lesend ein |
 | `/bin/abb-cli`, `/opt/Synology/ActiveBackupforBusiness/`, `/etc/systemd/system/synology-active-backup-business-linux-service.service` | Synology | Agent |
+| `/etc/revdep-rebuild/60-synology-active-backup` | Skript | nimmt `abb-cli` von der Prüfung durch `revdep-rebuild` aus, siehe unten |
 
 Nicht übernommen werden Synologys Haken für `apt`, `dpkg`, initramfs-tools und die Kernelpakete von Debian; es gibt sie auf Gentoo nicht. Portage kennt keine dieser Dateien.
+
+`revdep-rebuild` (gentoolkit) durchsucht `/usr/bin` nach Programmen mit fehlenden Bibliotheken, wertet dabei aber den RPATH nicht aus. `abb-cli` findet `libicuuc.so.56`, `libicudata.so.56`, `libssl.so.3` und `libcrypto.so.3` über seinen RPATH unter `/opt/Synology/ActiveBackupforBusiness/lib` (`ldd` meldet nichts als fehlend); ohne Maske meldet `revdep-rebuild` die Datei trotzdem als „Broken orphaned files“. Die Meldung ist folgenlos, es wird nichts neu gebaut. Das Skript legt deshalb eine Maske (`SEARCH_DIRS_MASK`) nur für diese eine Datei an, wie es Binärpakete in Portage tun. Belegt am 02.01.2027 mit gentoolkit 0.8.3: mit der Maske als Umgebungsvariable und danach mit der von Hand angelegten Datei meldet `revdep-rebuild -p -i` „Your system is consistent“. **Nicht getestet:** das Anlegen der Datei durch das Skript.
 
 ### Der Wächter
 
