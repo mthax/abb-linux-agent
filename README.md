@@ -391,6 +391,7 @@ Removes the agent, module, hook, guard and the snapshot data (`.synosnap_data`) 
 - Without an initramfs, the step that takes over the change tracking at boot on Debian is missing. Expect a full backup after every reboot; this has not been tested.
 - The compile test does not cover Gentoo. Every self-configured kernel is a case of its own.
 - Portage does not know about the installed files; they only go away via `--uninstall`.
+- `revdep-rebuild` does not evaluate the RPATH of `abb-cli` and would report it under `Broken orphaned files`, although no library is missing. The script therefore writes a mask to `/etc/revdep-rebuild/60-synology-active-backup` (from the release after 1.2.0; not yet tested as part of the script). On an older installation, create it by hand: `echo 'SEARCH_DIRS_MASK="/bin/abb-cli /usr/bin/abb-cli"' | sudo tee /etc/revdep-rebuild/60-synology-active-backup`
 
 ## Uninstalling
 
