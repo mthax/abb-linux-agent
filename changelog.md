@@ -1,5 +1,6 @@
 # 2027-01-02
 
+- Release 1.2.1 vorbereitet (Auftrag Manuel; letzte Stelle, weil nur eine Korrektur dazukommt): `README.md` und `ANLEITUNG.md` auf Release 1.2.1 und Tag `v1.2.1` gestellt, `FORK.md` nennt 1.2.1 bei der Modulversion. Gegenüber 1.2.0 ändert sich nur `install-gentoo.sh` (Maske für `revdep-rebuild`); das Kernelmodul bleibt `0.12.1206`, die Installer für Debian, Ubuntu, Proxmox und Fedora sind unverändert. Der Tag `v1.2.1` existiert noch nicht.
 - Gentoo: `install-gentoo.sh` legt `/etc/revdep-rebuild/60-synology-active-backup` an (und `--uninstall` entfernt sie). Anlass: `revdep-rebuild` meldete `/usr/bin/abb-cli` als „Broken orphaned files“, weil es den RPATH des Programms nicht auswertet; es fehlt keine Bibliothek. Wirkung der Maske auf einer Gentoo-VM per Umgebungsvariable und mit der von Hand angelegten Datei belegt, das Anlegen durch das Skript nicht getestet. `README.md` (Limitations on Gentoo) und `FORK.md` nachgezogen.
 
 # 2026-12-31

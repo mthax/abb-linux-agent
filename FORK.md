@@ -58,7 +58,7 @@ Neue Fassung des Synology-Installers als Grundlage übernehmen:
 ## Versionsnummern
 
 - **Agent:** Nummer von Synology, derzeit `3.2.4-5568`. Der Agent ist bis auf die Datei `DRIVER_INFO` unverändert.
-- **Modul:** `0.12.1206` = Synologys `0.12.12` plus zwei Stellen für die Fassung des Forks (`06`; `01` war Release 1.0, bis Release 1.0.5 je Release eine weiter). Sie steigt nur, wenn sich das Modul ändert: Release 1.1.0 (Gentoo, reproduzierbarer Build) und Release 1.2.0 (Fedora) behalten `0.12.1206`. Die nächste Fassung auf derselben Basis ist `0.12.1207`, auf einer Basis 0.12.13 wäre es `0.12.1301`.
+- **Modul:** `0.12.1206` = Synologys `0.12.12` plus zwei Stellen für die Fassung des Forks (`06`; `01` war Release 1.0, bis Release 1.0.5 je Release eine weiter). Sie steigt nur, wenn sich das Modul ändert: Release 1.1.0 (Gentoo, reproduzierbarer Build), Release 1.2.0 (Fedora) und Release 1.2.1 (Maske für `revdep-rebuild` auf Gentoo) behalten `0.12.1206`. Die nächste Fassung auf derselben Basis ist `0.12.1207`, auf einer Basis 0.12.13 wäre es `0.12.1301`.
 - Eine vierte Stelle (`0.12.12.1`) geht nicht: Synologys `install.sh` vergleicht nur drei Felder und hielte das Modul für gleich alt. Dieselbe Nummer wie Synology geht auch nicht, weil dpkg und DKMS den Unterschied dann nicht erkennen.
 - **Folge:** Für `install.sh` ist `0.12.1206` neuer als jedes Original `0.12.x`. Ein späterer Original-Installer ersetzt das Modul also nicht, wohl aber den Agenten. Wer zu Synologys Treiber zurück will, entfernt vorher das Paket `synosnap`.
 

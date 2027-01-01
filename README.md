@@ -20,8 +20,8 @@ The rest of the documentation (`FORK.md`, `ANLEITUNG.md`, `changelog.md`, `TODO.
 |---|---|
 | Intended for | Proxmox VE, Proxmox Backup Server, and Debian and Ubuntu with a kernel above 6.14; Fedora 45 ([Fedora](#fedora)); Gentoo is work in progress ([Gentoo](#gentoo)) |
 | Backed up | ext2, ext3, ext4 and XFS, also on LVM. **Not ZFS, not Btrfs**; on Proxmox this means the host system, not the guests ([details](#supported-file-systems)) |
-| Status | Release 1.2.0: Synology agent 3.2.4-5568 of 2026-12-21 with unmodified programs, kernel module `synosnap` 0.12.1206 |
-| New in 1.2.0 | Fedora with its own build script for Synology's RPM installer, a module signed by DKMS and a notice when Secure Boot is on; compile test against a Fedora kernel. The kernel module is unchanged from 1.0.5 |
+| Status | Release 1.2.1: Synology agent 3.2.4-5568 of 2026-12-21 with unmodified programs, kernel module `synosnap` 0.12.1206 |
+| New in 1.2.1 | On Gentoo, the installation script writes a mask so that `revdep-rebuild` no longer reports `abb-cli` as broken. The kernel module is unchanged from 1.0.5, the installers for Debian, Ubuntu, Proxmox and Fedora are unchanged from 1.2.0 |
 | Tested | Full and incremental backup on Proxmox VE 9, Proxmox Backup Server 4 and Ubuntu 26.04 (ext4). On Gentoo and Fedora 45 installation, module and login work; the backup fails there because of the Synology bug above ([overview](#tested)). Restore has not been tested anywhere |
 
 ## Quick start
@@ -30,7 +30,7 @@ On the target machine (Debian, Ubuntu or Proxmox, x86_64). Create a way back fir
 
 ```bash
 sudo apt install git unzip wget
-git clone --branch v1.2.0 https://github.com/mthax/abb-linux-agent.git
+git clone --branch v1.2.1 https://github.com/mthax/abb-linux-agent.git
 cd abb-linux-agent
 wget -O original.zip 'https://global.synologydownload.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568/Linux/x86_64/Synology%20Active%20Backup%20for%20Business%20Agent-3.2.4-5568-x64-deb.zip'
 unzip original.zip -d original
@@ -96,7 +96,7 @@ Restore is not tested and not planned, neither of individual files nor of the wh
 <details>
 <summary>Individual tests and results</summary>
 
-As of 2026-12-31, with release 1.0 unless stated otherwise. In the module, releases 1.0.1 to 1.0.5 only change the response to a duplicate `IOCTL_TRANSITION_INC`, error paths (accounting after a read error, releasing a lock, cleaning up a memory area) and the download of the debug package in `genconfig.sh`. Of these, release 1.0.3 (Proxmox Backup Server 4) and the state of release 1.0.5 (Proxmox VE 9) are confirmed in operation, see the table; the changed error paths themselves have only been checked in the source code, the download of the debug package only with mocks. Release 1.1.0 does not change the module (still 0.12.1206); new there are the reproducible build, which was used for the tests on Proxmox VE 9, and the path for [Gentoo](#gentoo). Release 1.2.0 does not change the module either; new is the path for [Fedora](#fedora).
+As of 2026-12-31, with release 1.0 unless stated otherwise. In the module, releases 1.0.1 to 1.0.5 only change the response to a duplicate `IOCTL_TRANSITION_INC`, error paths (accounting after a read error, releasing a lock, cleaning up a memory area) and the download of the debug package in `genconfig.sh`. Of these, release 1.0.3 (Proxmox Backup Server 4) and the state of release 1.0.5 (Proxmox VE 9) are confirmed in operation, see the table; the changed error paths themselves have only been checked in the source code, the download of the debug package only with mocks. Release 1.1.0 does not change the module (still 0.12.1206); new there are the reproducible build, which was used for the tests on Proxmox VE 9, and the path for [Gentoo](#gentoo). Release 1.2.0 does not change the module either; new is the path for [Fedora](#fedora). Release 1.2.1 only changes the installation script for Gentoo (mask for `revdep-rebuild`).
 
 | What | Where | Result |
 |---|---|---|
@@ -208,7 +208,7 @@ Create a way back first (snapshot of the VM or a backup). The running kernel mus
 
 ```bash
 sudo dnf install git unzip rpm-build cpio
-git clone --branch v1.2.0 https://github.com/mthax/abb-linux-agent.git
+git clone --branch v1.2.1 https://github.com/mthax/abb-linux-agent.git
 cd abb-linux-agent
 curl -fL -o original.zip 'https://global.synologydownload.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568/Linux/x86_64/Synology%20Active%20Backup%20for%20Business%20Agent-3.2.4-5568-x64-rpm.zip'
 unzip original.zip -d original
@@ -320,7 +320,7 @@ Not needed: an initramfs, DKMS, module signatures. This has not been tested with
 Create a way back first (snapshot of the VM or a backup). Then, in the running target kernel:
 
 ```bash
-git clone --branch v1.2.0 https://github.com/mthax/abb-linux-agent.git
+git clone --branch v1.2.1 https://github.com/mthax/abb-linux-agent.git
 cd abb-linux-agent
 wget -O original.zip 'https://global.synologydownload.com/download/Utility/ActiveBackupBusinessAgent/3.2.4-5568/Linux/x86_64/Synology%20Active%20Backup%20for%20Business%20Agent-3.2.4-5568-x64-deb.zip'
 unzip original.zip -d original
@@ -391,7 +391,7 @@ Removes the agent, module, hook, guard and the snapshot data (`.synosnap_data`) 
 - Without an initramfs, the step that takes over the change tracking at boot on Debian is missing. Expect a full backup after every reboot; this has not been tested.
 - The compile test does not cover Gentoo. Every self-configured kernel is a case of its own.
 - Portage does not know about the installed files; they only go away via `--uninstall`.
-- `revdep-rebuild` does not evaluate the RPATH of `abb-cli` and would report it under `Broken orphaned files`, although no library is missing. The script therefore writes a mask to `/etc/revdep-rebuild/60-synology-active-backup` (from the release after 1.2.0; not yet tested as part of the script). On an older installation, create it by hand: `echo 'SEARCH_DIRS_MASK="/bin/abb-cli /usr/bin/abb-cli"' | sudo tee /etc/revdep-rebuild/60-synology-active-backup`
+- `revdep-rebuild` does not evaluate the RPATH of `abb-cli` and would report it under `Broken orphaned files`, although no library is missing. The script therefore writes a mask to `/etc/revdep-rebuild/60-synology-active-backup` (from release 1.2.1; not yet tested as part of the script). On an older installation, create it by hand: `echo 'SEARCH_DIRS_MASK="/bin/abb-cli /usr/bin/abb-cli"' | sudo tee /etc/revdep-rebuild/60-synology-active-backup`
 
 ## Uninstalling
 
